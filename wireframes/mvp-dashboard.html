@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PlanGen - Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #f8fafc;
+            color: #1f2937;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        /* Header */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+            padding-bottom: 1rem;
+            border-bottom: 2px solid #e5e7eb;
+        }
+        
+        .logo {
+            display: flex;
+            align-items: center;
+            font-size: 1.8rem;
+            font-weight: 800;
+            color: #2563eb;
+        }
+        
+        .logo::before {
+            content: "📚";
+            margin-right: 0.5rem;
+        }
+        
+        .create-new-btn {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(37, 99, 235, 0.3);
+        }
+        
+        .create-new-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(37, 99, 235, 0.4);
+        }
+        
+        /* Stats Section */
+        .stats-section {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .stat-card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        
+        .stat-number {
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: #2563eb;
+            margin-bottom: 0.5rem;
+        }
+        
+        .stat-label {
+            color: #6b7280;
+            font-size: 0.9rem;
+        }
+        
+        /* Decks Section */
+        .decks-section {
+            background: white;
+            border-radius: 12px;
+            padding: 2rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        
+        .section-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #1f2937;
+        }
+        
+        .search-bar {
+            padding: 0.75rem 1rem;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            width: 300px;
+            font-size: 1rem;
+        }
+        
+        .search-bar:focus {
+            outline: none;
+            border-color: #2563eb;
+        }
+        
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: 3rem 2rem;
+            color: #6b7280;
+        }
+        
+        .empty-state-icon {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+        }
+        
+        .empty-state h3 {
+            font-size: 1.3rem;
+            margin-bottom: 0.5rem;
+            color: #374151;
+        }
+        
+        .empty-state p {
+            margin-bottom: 2rem;
+            line-height: 1.6;
+        }
+        
+        .empty-state-btn {
+            background: #f3f4f6;
+            color: #2563eb;
+            border: 2px solid #2563eb;
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .empty-state-btn:hover {
+            background: #2563eb;
+            color: white;
+        }
+        
+        /* Deck Grid */
+        .decks-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 1.5rem;
+        }
+        
+        .deck-card {
+            background: #f8fafc;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 1.5rem;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        
+        .deck-card:hover {
+            border-color: #2563eb;
+            box-shadow: 0 4px 20px rgba(37, 99, 235, 0.1);
+            transform: translateY(-2px);
+        }
+        
+        .deck-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 1rem;
+        }
+        
+        .deck-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 0.5rem;
+        }
+        
+        .deck-meta {
+            font-size: 0.9rem;
+            color: #6b7280;
+        }
+        
+        .deck-status {
+            padding: 0.25rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+        
+        .status-ready {
+            background: #d1fae5;
+            color: #065f46;
+        }
+        
+        .status-processing {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        
+        .deck-stats {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+            padding: 0.75rem;
+            background: white;
+            border-radius: 8px;
+            border: 1px solid #e5e7eb;
+        }
+        
+        .deck-stat {
+            text-align: center;
+        }
+        
+        .deck-stat-number {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #2563eb;
+        }
+        
+        .deck-stat-label {
+            font-size: 0.8rem;
+            color: #6b7280;
+        }
+        
+        .deck-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+        
+        .btn {
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            border: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+            flex: 1;
+            text-align: center;
+        }
+        
+        .btn-primary {
+            background: #2563eb;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: #1d4ed8;
+        }
+        
+        .btn-secondary {
+            background: #f3f4f6;
+            color: #374151;
+            border: 1px solid #d1d5db;
+        }
+        
+        .btn-secondary:hover {
+            background: #e5e7eb;
+        }
+        
+        .btn-danger {
+            background: #fee2e2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+        }
+        
+        .btn-danger:hover {
+            background: #dc2626;
+            color: white;
+        }
+        
+        /* Sample Data */
+        .sample-decks {
+            display: none;
+        }
+        
+        .show-sample .sample-decks {
+            display: block;
+        }
+        
+        .show-sample .empty-state {
+            display: none;
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header {
+                flex-direction: column;
+                gap: 1rem;
+            }
+            
+            .section-header {
+                flex-direction: column;
+                gap: 1rem;
+            }
+            
+            .search-bar {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">PlanGen</div>
+            <button class="create-new-btn" onclick="goToGeneration()">
+                ➕ Create New Deck
+            </button>
+        </div>
+        
+        <div class="stats-section">
+            <div class="stat-card">
+                <div class="stat-number" id="totalDecks">0</div>
+                <div class="stat-label">Total Decks</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="totalCards">0</div>
+                <div class="stat-label">Total Cards</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="totalDownloads">0</div>
+                <div class="stat-label">Downloads</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">100%</div>
+                <div class="stat-label">Accuracy Rate</div>
+            </div>
+        </div>
+        
+        <div class="decks-section">
+            <div class="section-header">
+                <h2 class="section-title">My Flashcard Decks</h2>
+                <input type="text" placeholder="Search decks..." class="search-bar">
+            </div>
+            
+            <!-- Empty State -->
+            <div class="empty-state" id="emptyState">
+                <div class="empty-state-icon">📚</div>
+                <h3>No flashcard decks yet</h3>
+                <p>Upload your study materials to create your first set of AI-generated flashcards.<br>
+                   Perfect for textbooks, notes, PDFs, and more!</p>
+                <button class="empty-state-btn" onclick="goToGeneration()">
+                    🚀 Create Your First Deck
+                </button>
+            </div>
+            
+            <!-- Sample Decks (Hidden by default) -->
+            <div class="sample-decks" id="sampleDecks">
+                <div class="decks-grid">
+                    <div class="deck-card">
+                        <div class="deck-header">
+                            <div>
+                                <div class="deck-title">Biology Chapter 8: Cellular Respiration</div>
+                                <div class="deck-meta">Created 2 days ago • From: textbook-ch8.pdf</div>
+                            </div>
+                            <div class="deck-status status-ready">Ready</div>
+                        </div>
+                        
+                        <div class="deck-stats">
+                            <div class="deck-stat">
+                                <div class="deck-stat-number">47</div>
+                                <div class="deck-stat-label">Cards</div>
+                            </div>
+                            <div class="deck-stat">
+                                <div class="deck-stat-number">12</div>
+                                <div class="deck-stat-label">Images</div>
+                            </div>
+                            <div class="deck-stat">
+                                <div class="deck-stat-number">8</div>
+                                <div class="deck-stat-label">Links</div>
+                            </div>
+                        </div>
+                        
+                        <div class="deck-actions">
+                            <button class="btn btn-primary">📥 Download</button>
+                            <button class="btn btn-secondary">👁️ Preview</button>
+                            <button class="btn btn-danger">🗑️</button>
+                        </div>
+                    </div>
+                    
+                    <div class="deck-card">
+                        <div class="deck-header">
+                            <div>
+                                <div class="deck-title">Organic Chemistry Reactions</div>
+                                <div class="deck-meta">Created 5 days ago • From: ochem-notes.docx</div>
+                            </div>
+                            <div class="deck-status status-ready">Ready</div>
+                        </div>
+                        
+                        <div class="deck-stats">
+                            <div class="deck-stat">
+                                <div class="deck-stat-number">63</div>
+                                <div class="deck-stat-label">Cards</div>
+                            </div>
+                            <div class="deck-stat">
+                                <div class="deck-stat-number">24</div>
+                                <div class="deck-stat-label">Images</div>
+                            </div>
+                            <div class="deck-stat">
+                                <div class="deck-stat-number">15</div>
+                                <div class="deck-stat-label">Links</div>
+                            </div>
+                        </div>
+                        
+                        <div class="deck-actions">
+                            <button class="btn btn-primary">📥 Download</button>
+                            <button class="btn btn-secondary">👁️ Preview</button>
+                            <button class="btn btn-danger">🗑️</button>
+                        </div>
+                    </div>
+                    
+                    <div class="deck-card">
+                        <div class="deck-header">
+                            <div>
+                                <div class="deck-title">Psychology Study Guide</div>
+                                <div class="deck-meta">Created 1 week ago • From: psych-guide.pdf</div>
+                            </div>
+                            <div class="deck-status status-processing">Processing</div>
+                        </div>
+                        
+                        <div class="deck-stats">
+                            <div class="deck-stat">
+                                <div class="deck-stat-number">35</div>
+                                <div class="deck-stat-label">Cards</div>
+                            </div>
+                            <div class="deck-stat">
+                                <div class="deck-stat-number">8</div>
+                                <div class="deck-stat-label">Images</div>
+                            </div>
+                            <div class="deck-stat">
+                                <div class="deck-stat-number">5</div>
+                                <div class="deck-stat-label">Links</div>
+                            </div>
+                        </div>
+                        
+                        <div class="deck-actions">
+                            <button class="btn btn-secondary" disabled>⏳ Processing...</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        function goToGeneration() {
+            // In real app, navigate to generation page
+            window.location.href = 'mvp-generation.html';
+        }
+        
+        // Demo: Show sample data
+        function showSampleData() {
+            document.body.classList.add('show-sample');
+            document.getElementById('totalDecks').textContent = '3';
+            document.getElementById('totalCards').textContent = '145';
+            document.getElementById('totalDownloads').textContent = '8';
+        }
+        
+        // Simulate having decks after 2 seconds
+        setTimeout(showSampleData, 2000);
+        
+        // Search functionality
+        document.querySelector('.search-bar').addEventListener('input', function(e) {
+            const searchTerm = e.target.value.toLowerCase();
+            const deckCards = document.querySelectorAll('.deck-card');
+            
+            deckCards.forEach(card => {
+                const title = card.querySelector('.deck-title').textContent.toLowerCase();
+                if (title.includes(searchTerm)) {
+                    card.style.display = 'block';
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+        });
+    </script>
+</body>
+</html>

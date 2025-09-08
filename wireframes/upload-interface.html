@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCAT Upload Interface - PlanGen</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #1f2937;
+            min-height: 100vh;
+            padding: 2rem;
+        }
+        
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 3rem;
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .header p {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+        
+        .upload-container {
+            background: white;
+            border-radius: 20px;
+            padding: 2rem;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.2);
+            backdrop-filter: blur(10px);
+        }
+        
+        /* Step Progress */
+        .progress-steps {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 2rem;
+        }
+        
+        .step {
+            display: flex;
+            align-items: center;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            margin: 0 0.5rem;
+            transition: all 0.3s;
+        }
+        
+        .step.active {
+            background: #2563eb;
+            color: white;
+        }
+        
+        .step.completed {
+            background: #10b981;
+            color: white;
+        }
+        
+        .step.pending {
+            background: #f3f4f6;
+            color: #6b7280;
+        }
+        
+        .step-number {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 0.5rem;
+            font-weight: 600;
+            font-size: 0.8rem;
+        }
+        
+        /* Main Content */
+        .upload-content {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 2rem;
+        }
+        
+        /* Upload Area */
+        .upload-area {
+            border: 3px dashed #d1d5db;
+            border-radius: 12px;
+            padding: 3rem 2rem;
+            text-align: center;
+            transition: all 0.3s;
+            cursor: pointer;
+            position: relative;
+            background: #f8fafc;
+        }
+        
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #2563eb;
+            background: #eff6ff;
+            transform: scale(1.02);
+        }
+        
+        .upload-icon {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+            color: #6b7280;
+        }
+        
+        .upload-area.dragover .upload-icon {
+            color: #2563eb;
+            animation: bounce 0.5s;
+        }
+        
+        @keyframes bounce {
+            0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-10px); }
+            60% { transform: translateY(-5px); }
+        }
+        
+        .upload-text {
+            margin-bottom: 1.5rem;
+        }
+        
+        .upload-text h3 {
+            font-size: 1.3rem;
+            margin-bottom: 0.5rem;
+            color: #1f2937;
+        }
+        
+        .upload-text p {
+            color: #6b7280;
+            margin-bottom: 0.5rem;
+        }
+        
+        .supported-formats {
+            display: flex;
+            justify-content: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        
+        .format-tag {
+            background: #e5e7eb;
+            color: #374151;
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+        
+        .upload-button {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 1rem;
+        }
+        
+        .upload-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(37, 99, 235, 0.3);
+        }
+        
+        /* Settings Panel */
+        .settings-panel {
+            background: #f8fafc;
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid #e2e8f0;
+        }
+        
+        .settings-panel h3 {
+            color: #1f2937;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+        }
+        
+        .settings-panel h3::before {
+            content: "⚙️";
+            margin-right: 0.5rem;
+        }
+        
+        .setting-group {
+            margin-bottom: 1.5rem;
+        }
+        
+        .setting-group label {
+            display: block;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+        
+        .setting-group select, .setting-group input {
+            width: 100%;
+            padding: 0.75rem;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+        
+        .setting-group select:focus, .setting-group input:focus {
+            outline: none;
+            border-color: #2563eb;
+        }
+        
+        /* MCAT Sections */
+        .mcat-sections {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+        
+        .section-option {
+            display: flex;
+            align-items: center;
+            padding: 0.75rem;
+            background: white;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .section-option:hover {
+            border-color: #2563eb;
+            background: #eff6ff;
+        }
+        
+        .section-option.selected {
+            border-color: #2563eb;
+            background: #2563eb;
+            color: white;
+        }
+        
+        .section-option input[type="radio"] {
+            margin-right: 0.5rem;
+            accent-color: #2563eb;
+        }
+        
+        .section-option span {
+            margin-right: 0.5rem;
+            font-size: 1.2rem;
+        }
+        
+        /* Advanced Options */
+        .advanced-options {
+            background: white;
+            border-radius: 8px;
+            padding: 1rem;
+            margin-top: 1rem;
+            border: 1px solid #e5e7eb;
+        }
+        
+        .advanced-toggle {
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+            margin-bottom: 1rem;
+        }
+        
+        .advanced-toggle::before {
+            content: "▶";
+            margin-right: 0.5rem;
+            transition: transform 0.3s;
+        }
+        
+        .advanced-toggle.open::before {
+            transform: rotate(90deg);
+        }
+        
+        .advanced-content {
+            display: none;
+        }
+        
+        .advanced-content.open {
+            display: block;
+        }
+        
+        .checkbox-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+        }
+        
+        .checkbox-item {
+            display: flex;
+            align-items: center;
+        }
+        
+        .checkbox-item input[type="checkbox"] {
+            margin-right: 0.5rem;
+            accent-color: #2563eb;
+            width: 18px;
+            height: 18px;
+        }
+        
+        .checkbox-item label {
+            font-weight: 500;
+            color: #374151;
+            cursor: pointer;
+        }
+        
+        /* Generate Button */
+        .generate-section {
+            margin-top: 2rem;
+            text-align: center;
+        }
+        
+        .generate-button {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            border: none;
+            padding: 1.25rem 3rem;
+            border-radius: 12px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 8px 30px rgba(16, 185, 129, 0.3);
+        }
+        
+        .generate-button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 40px rgba(16, 185, 129, 0.4);
+        }
+        
+        .generate-button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        /* File Preview */
+        .file-preview {
+            display: none;
+            background: #f0fdf4;
+            border: 2px solid #10b981;
+            border-radius: 8px;
+            padding: 1rem;
+            margin-top: 1rem;
+        }
+        
+        .file-preview.show {
+            display: block;
+        }
+        
+        .file-info {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        
+        .file-details {
+            display: flex;
+            align-items: center;
+        }
+        
+        .file-icon {
+            font-size: 2rem;
+            margin-right: 1rem;
+        }
+        
+        .file-name {
+            font-weight: 600;
+            color: #1f2937;
+        }
+        
+        .file-size {
+            color: #6b7280;
+            font-size: 0.9rem;
+        }
+        
+        .remove-file {
+            background: #dc2626;
+            color: white;
+            border: none;
+            padding: 0.5rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+        
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .upload-content {
+                grid-template-columns: 1fr;
+            }
+            
+            .settings-panel {
+                order: -1;
+            }
+        }
+        
+        @media (max-width: 768px) {
+            .mcat-sections {
+                grid-template-columns: 1fr;
+            }
+            
+            .checkbox-group {
+                grid-template-columns: 1fr;
+            }
+            
+            .progress-steps {
+                flex-wrap: wrap;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏥 Upload Your MCAT Materials</h1>
+            <p>Transform textbooks, notes, and practice tests into high-yield Anki flashcards</p>
+        </div>
+        
+        <div class="upload-container">
+            <!-- Progress Steps -->
+            <div class="progress-steps">
+                <div class="step active">
+                    <div class="step-number">1</div>
+                    Upload Files
+                </div>
+                <div class="step pending">
+                    <div class="step-number">2</div>
+                    Configure Settings
+                </div>
+                <div class="step pending">
+                    <div class="step-number">3</div>
+                    Generate Cards
+                </div>
+                <div class="step pending">
+                    <div class="step-number">4</div>
+                    Review & Export
+                </div>
+            </div>
+            
+            <div class="upload-content">
+                <!-- Upload Area -->
+                <div class="upload-main">
+                    <div class="upload-area" id="uploadArea">
+                        <div class="upload-icon">📁</div>
+                        <div class="upload-text">
+                            <h3>Drop your MCAT study materials here</h3>
+                            <p>or click to browse your files</p>
+                            <div class="supported-formats">
+                                <span class="format-tag">PDF</span>
+                                <span class="format-tag">DOCX</span>
+                                <span class="format-tag">PPTX</span>
+                                <span class="format-tag">TXT</span>
+                                <span class="format-tag">MD</span>
+                            </div>
+                        </div>
+                        <button class="upload-button">Choose Files</button>
+                    </div>
+                    
+                    <!-- File Preview -->
+                    <div class="file-preview" id="filePreview">
+                        <div class="file-info">
+                            <div class="file-details">
+                                <div class="file-icon">📄</div>
+                                <div>
+                                    <div class="file-name">Chapter 8 - Metabolism.pdf</div>
+                                    <div class="file-size">2.4 MB • 47 pages</div>
+                                </div>
+                            </div>
+                            <button class="remove-file">Remove</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Settings Panel -->
+                <div class="settings-panel">
+                    <h3>MCAT Configuration</h3>
+                    
+                    <div class="setting-group">
+                        <label>Primary MCAT Section</label>
+                        <div class="mcat-sections">
+                            <div class="section-option">
+                                <input type="radio" name="section" value="biochem" id="biochem">
+                                <span>🧬</span>
+                                <label for="biochem">Bio/Biochem</label>
+                            </div>
+                            <div class="section-option">
+                                <input type="radio" name="section" value="chemphys" id="chemphys">
+                                <span>⚗️</span>
+                                <label for="chemphys">Chem/Physics</label>
+                            </div>
+                            <div class="section-option">
+                                <input type="radio" name="section" value="psychsoc" id="psychsoc">
+                                <span>🧠</span>
+                                <label for="psychsoc">Psych/Soc</label>
+                            </div>
+                            <div class="section-option">
+                                <input type="radio" name="section" value="cars" id="cars">
+                                <span>📖</span>
+                                <label for="cars">CARS</label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="setting-group">
+                        <label>Difficulty Level</label>
+                        <select>
+                            <option>Auto-Detect from Content</option>
+                            <option>Passage-Based (D)</option>
+                            <option>Skill-Based (S)</option>
+                            <option>Foundational (P)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="setting-group">
+                        <label>Target Card Count</label>
+                        <input type="range" min="10" max="100" value="30" style="width: 100%;">
+                        <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: #6b7280; margin-top: 0.25rem;">
+                            <span>10</span>
+                            <span>30 cards</span>
+                            <span>100</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Advanced Options -->
+                    <div class="advanced-options">
+                        <div class="advanced-toggle" onclick="toggleAdvanced()">
+                            <strong>Advanced Options</strong>
+                        </div>
+                        <div class="advanced-content" id="advancedContent">
+                            <div class="checkbox-group">
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="highYield" checked>
+                                    <label for="highYield">🏆 Flag High-Yield</label>
+                                </div>
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="extractImages" checked>
+                                    <label for="extractImages">🖼️ Extract Images</label>
+                                </div>
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="findLinks" checked>
+                                    <label for="findLinks">🔗 Find Links</label>
+                                </div>
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="aamcTags" checked>
+                                    <label for="aamcTags">📋 AAMC Tags</label>
+                                </div>
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="clozeFormat" checked>
+                                    <label for="clozeFormat">📝 Fill-in-Blank</label>
+                                </div>
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="suggestVideos" checked>
+                                    <label for="suggestVideos">📺 Video Links</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Generate Button -->
+            <div class="generate-section">
+                <button class="generate-button" disabled>
+                    🚀 Generate MCAT Flashcards
+                </button>
+                <p style="margin-top: 1rem; color: #6b7280; font-size: 0.9rem;">
+                    Upload files and configure settings to enable generation
+                </p>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Drag and drop functionality
+        const uploadArea = document.getElementById('uploadArea');
+        const filePreview = document.getElementById('filePreview');
+        const generateButton = document.querySelector('.generate-button');
+        
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            filePreview.classList.add('show');
+            generateButton.disabled = false;
+            generateButton.textContent = '🚀 Generate MCAT Flashcards';
+            document.querySelector('.generate-section p').textContent = 'Ready to generate high-yield flashcards!';
+        });
+        
+        // Section selection
+        document.querySelectorAll('.section-option').forEach(option => {
+            option.addEventListener('click', () => {
+                document.querySelectorAll('.section-option').forEach(o => o.classList.remove('selected'));
+                option.classList.add('selected');
+            });
+        });
+        
+        // Advanced options toggle
+        function toggleAdvanced() {
+            const toggle = document.querySelector('.advanced-toggle');
+            const content = document.getElementById('advancedContent');
+            toggle.classList.toggle('open');
+            content.classList.toggle('open');
+        }
+        
+        // Remove file
+        document.querySelector('.remove-file').addEventListener('click', () => {
+            filePreview.classList.remove('show');
+            generateButton.disabled = true;
+            generateButton.textContent = '🚀 Generate MCAT Flashcards';
+            document.querySelector('.generate-section p').textContent = 'Upload files and configure settings to enable generation';
+        });
+    </script>
+</body>
+</html>

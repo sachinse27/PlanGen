@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PlanGen MCAT - Wireframes Collection</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+            padding: 2rem;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+        
+        .header h1 {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .header p {
+            font-size: 1.3rem;
+            opacity: 0.9;
+            margin-bottom: 2rem;
+        }
+        
+        .overview {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 2rem;
+            margin-bottom: 3rem;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .overview h2 {
+            margin-bottom: 1rem;
+            color: #f59e0b;
+        }
+        
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+        
+        .feature-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 1rem;
+            border-radius: 8px;
+            border-left: 4px solid #f59e0b;
+        }
+        
+        .feature-item h4 {
+            margin-bottom: 0.5rem;
+            color: #fbbf24;
+        }
+        
+        .wireframes-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 2rem;
+        }
+        
+        .wireframe-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            transition: all 0.3s;
+            color: #1f2937;
+        }
+        
+        .wireframe-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+        }
+        
+        .wireframe-preview {
+            height: 200px;
+            background: linear-gradient(135deg, #f3f4f6, #e5e7eb);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4rem;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .wireframe-preview::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, 
+                transparent 30%, 
+                rgba(255,255,255,0.3) 50%, 
+                transparent 70%);
+            animation: shine 3s infinite;
+        }
+        
+        @keyframes shine {
+            0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
+            100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
+        }
+        
+        .landing .wireframe-preview {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+        
+        .dashboard .wireframe-preview {
+            background: linear-gradient(135deg, #1f2937, #374151);
+            color: white;
+        }
+        
+        .cards .wireframe-preview {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+        }
+        
+        .upload .wireframe-preview {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: white;
+        }
+        
+        .wireframe-content {
+            padding: 1.5rem;
+        }
+        
+        .wireframe-title {
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            color: #1f2937;
+        }
+        
+        .wireframe-description {
+            color: #6b7280;
+            margin-bottom: 1rem;
+            line-height: 1.6;
+        }
+        
+        .wireframe-features {
+            list-style: none;
+            margin-bottom: 1.5rem;
+        }
+        
+        .wireframe-features li {
+            padding: 0.25rem 0;
+            font-size: 0.9rem;
+            color: #374151;
+        }
+        
+        .wireframe-features li::before {
+            content: "✅";
+            margin-right: 0.5rem;
+        }
+        
+        .view-button {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            width: 100%;
+            text-decoration: none;
+            display: inline-block;
+            text-align: center;
+        }
+        
+        .view-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(37, 99, 235, 0.3);
+        }
+        
+        .tech-stack {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 2rem;
+            margin-top: 3rem;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .tech-stack h3 {
+            margin-bottom: 1rem;
+            color: #fbbf24;
+        }
+        
+        .tech-items {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+        
+        .tech-item {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 2rem;
+            }
+            
+            .header p {
+                font-size: 1.1rem;
+            }
+            
+            .wireframes-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏥 PlanGen MCAT</h1>
+            <p>Professional Wireframes Collection</p>
+            <p style="font-size: 1rem; opacity: 0.8;">
+                Transform Your Study Materials Into High-Yield Anki Flashcards
+            </p>
+        </div>
+        
+        <div class="overview">
+            <h2>🎯 MCAT-Focused Design Philosophy</h2>
+            <p>These wireframes showcase a professional, medical-focused user experience designed specifically for MCAT students. Every component is optimized for accuracy, efficiency, and educational effectiveness.</p>
+            
+            <div class="features-grid">
+                <div class="feature-item">
+                    <h4>🔒 Input-Only Accuracy</h4>
+                    <p>AI generates Q&A strictly from uploaded materials - no hallucinations</p>
+                </div>
+                <div class="feature-item">
+                    <h4>🏆 AAMC Integration</h4>
+                    <p>Official content categorization and foundational concept mapping</p>
+                </div>
+                <div class="feature-item">
+                    <h4>📊 Smart Analytics</h4>
+                    <p>Progress tracking, weakness identification, and study optimization</p>
+                </div>
+                <div class="feature-item">
+                    <h4>🎨 Professional UI</h4>
+                    <p>Medical-grade design with dark themes and visual appeal</p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="wireframes-grid">
+            <!-- Landing Page -->
+            <div class="wireframe-card landing">
+                <div class="wireframe-preview">
+                    🏥
+                </div>
+                <div class="wireframe-content">
+                    <h3 class="wireframe-title">Landing Page</h3>
+                    <p class="wireframe-description">
+                        Professional landing page with MCAT-focused onboarding, test date setup, and clear value proposition for medical students.
+                    </p>
+                    <ul class="wireframe-features">
+                        <li>MCAT test date and goal setting</li>
+                        <li>Section weakness identification</li>
+                        <li>Medical branding and visual identity</li>
+                        <li>Feature showcase with statistics</li>
+                        <li>Professional call-to-action flow</li>
+                    </ul>
+                    <a href="landing-page.html" class="view-button">View Landing Page</a>
+                </div>
+            </div>
+            
+            <!-- Dashboard -->
+            <div class="wireframe-card dashboard">
+                <div class="wireframe-preview">
+                    📊
+                </div>
+                <div class="wireframe-content">
+                    <h3 class="wireframe-title">MCAT Dashboard</h3>
+                    <p class="wireframe-description">
+                        Comprehensive dashboard with MCAT section breakdown, progress tracking, and personalized study recommendations.
+                    </p>
+                    <ul class="wireframe-features">
+                        <li>MCAT section progress (Bio, Chem, Psych, CARS)</li>
+                        <li>Test countdown and score prediction</li>
+                        <li>Recent deck management</li>
+                        <li>AI-powered study recommendations</li>
+                        <li>Quick action shortcuts</li>
+                    </ul>
+                    <a href="dashboard.html" class="view-button">View Dashboard</a>
+                </div>
+            </div>
+            
+            <!-- Card Preview -->
+            <div class="wireframe-card cards">
+                <div class="wireframe-preview">
+                    🎴
+                </div>
+                <div class="wireframe-content">
+                    <h3 class="wireframe-title">Enhanced Card Preview</h3>
+                    <p class="wireframe-description">
+                        Professional flashcard display with MCAT features, dual-link system, and dark theme optimization.
+                    </p>
+                    <ul class="wireframe-features">
+                        <li>High-yield content flagging</li>
+                        <li>AAMC difficulty scoring (P/S/D)</li>
+                        <li>Dual-link system (source + suggested)</li>
+                        <li>Image integration and captions</li>
+                        <li>Hierarchical MCAT tagging</li>
+                    </ul>
+                    <a href="card-preview.html" class="view-button">View Card Preview</a>
+                </div>
+            </div>
+            
+            <!-- Upload Interface -->
+            <div class="wireframe-card upload">
+                <div class="wireframe-preview">
+                    📤
+                </div>
+                <div class="wireframe-content">
+                    <h3 class="wireframe-title">Upload Interface</h3>
+                    <p class="wireframe-description">
+                        Intuitive upload interface with MCAT-specific configuration options and advanced settings panel.
+                    </p>
+                    <ul class="wireframe-features">
+                        <li>Drag-and-drop file upload</li>
+                        <li>MCAT section classification</li>
+                        <li>Difficulty level selection</li>
+                        <li>Advanced feature toggles</li>
+                        <li>Progress step visualization</li>
+                    </ul>
+                    <a href="upload-interface.html" class="view-button">View Upload Interface</a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="tech-stack">
+            <h3>🛠️ Technical Implementation</h3>
+            <p style="margin-bottom: 1.5rem;">These wireframes represent the foundation for a full-stack MCAT application built with modern technologies:</p>
+            <div class="tech-items">
+                <div class="tech-item">React + TypeScript</div>
+                <div class="tech-item">FastAPI + Python</div>
+                <div class="tech-item">OpenAI GPT-4</div>
+                <div class="tech-item">DALL-E Integration</div>
+                <div class="tech-item">SQLite Database</div>
+                <div class="tech-item">Anki Export</div>
+                <div class="tech-item">PDF Processing</div>
+                <div class="tech-item">Image Extraction</div>
+                <div class="tech-item">URL Parsing</div>
+                <div class="tech-item">AAMC Standards</div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

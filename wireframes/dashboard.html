@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCAT Dashboard - PlanGen</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #f8fafc;
+            color: #1f2937;
+        }
+        
+        .dashboard {
+            display: grid;
+            grid-template-columns: 250px 1fr;
+            min-height: 100vh;
+        }
+        
+        /* Sidebar */
+        .sidebar {
+            background: #1f2937;
+            color: white;
+            padding: 1.5rem;
+        }
+        
+        .sidebar-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 2rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid #374151;
+        }
+        
+        .logo {
+            font-size: 1.3rem;
+            font-weight: 700;
+        }
+        
+        .logo::before {
+            content: "🏥";
+            margin-right: 0.5rem;
+        }
+        
+        .nav-section {
+            margin-bottom: 2rem;
+        }
+        
+        .nav-section h3 {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #9ca3af;
+            margin-bottom: 1rem;
+        }
+        
+        .nav-item {
+            display: flex;
+            align-items: center;
+            padding: 0.75rem;
+            margin-bottom: 0.5rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .nav-item:hover, .nav-item.active {
+            background: #374151;
+        }
+        
+        .nav-item.active {
+            background: #2563eb;
+        }
+        
+        .nav-item span {
+            margin-right: 0.75rem;
+            font-size: 1.2rem;
+        }
+        
+        /* Main Content */
+        .main-content {
+            padding: 2rem;
+            overflow-y: auto;
+        }
+        
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+        }
+        
+        .dashboard-header h1 {
+            font-size: 2rem;
+            font-weight: 700;
+        }
+        
+        .test-info {
+            text-align: right;
+        }
+        
+        .test-date {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #2563eb;
+        }
+        
+        .countdown {
+            font-size: 0.9rem;
+            color: #6b7280;
+        }
+        
+        /* MCAT Sections Overview */
+        .sections-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .section-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            border-left: 4px solid;
+        }
+        
+        .section-card.biochem {
+            border-left-color: #10b981;
+        }
+        
+        .section-card.chemphys {
+            border-left-color: #3b82f6;
+        }
+        
+        .section-card.psychsoc {
+            border-left-color: #8b5cf6;
+        }
+        
+        .section-card.cars {
+            border-left-color: #f59e0b;
+        }
+        
+        .section-header {
+            display: flex;
+            justify-content: between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        
+        .section-title {
+            font-weight: 600;
+            font-size: 1.1rem;
+        }
+        
+        .section-score {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #2563eb;
+        }
+        
+        .progress-bar {
+            background: #e5e7eb;
+            height: 8px;
+            border-radius: 4px;
+            margin: 1rem 0;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            transition: width 0.3s ease;
+        }
+        
+        .biochem .progress-fill {
+            background: #10b981;
+            width: 85%;
+        }
+        
+        .chemphys .progress-fill {
+            background: #3b82f6;
+            width: 60%;
+        }
+        
+        .psychsoc .progress-fill {
+            background: #8b5cf6;
+            width: 40%;
+        }
+        
+        .cars .progress-fill {
+            background: #f59e0b;
+            width: 70%;
+        }
+        
+        .section-stats {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+            color: #6b7280;
+        }
+        
+        /* Quick Actions */
+        .quick-actions {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .quick-actions h3 {
+            margin-bottom: 1rem;
+        }
+        
+        .actions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+        }
+        
+        .action-button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            background: #f8fafc;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-decoration: none;
+            color: #374151;
+        }
+        
+        .action-button:hover {
+            border-color: #2563eb;
+            background: #eff6ff;
+        }
+        
+        .action-button span {
+            margin-right: 0.5rem;
+            font-size: 1.5rem;
+        }
+        
+        /* Recent Activity */
+        .activity-section {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 2rem;
+            margin-bottom: 2rem;
+        }
+        
+        .recent-decks, .study-recommendations {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .recent-decks h3, .study-recommendations h3 {
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+        }
+        
+        .recent-decks h3::before {
+            content: "📚";
+            margin-right: 0.5rem;
+        }
+        
+        .study-recommendations h3::before {
+            content: "🎯";
+            margin-right: 0.5rem;
+        }
+        
+        .deck-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            margin-bottom: 0.5rem;
+        }
+        
+        .deck-info h4 {
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+        
+        .deck-meta {
+            font-size: 0.9rem;
+            color: #6b7280;
+        }
+        
+        .deck-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+        
+        .btn-sm {
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+        
+        .btn-primary {
+            background: #2563eb;
+            color: white;
+        }
+        
+        .btn-outline {
+            background: transparent;
+            border: 1px solid #d1d5db;
+            color: #374151;
+        }
+        
+        .recommendation-item {
+            padding: 1rem;
+            border-left: 4px solid;
+            margin-bottom: 1rem;
+            border-radius: 4px;
+        }
+        
+        .recommendation-item.high {
+            background: #fef2f2;
+            border-left-color: #dc2626;
+        }
+        
+        .recommendation-item.medium {
+            background: #fffbeb;
+            border-left-color: #f59e0b;
+        }
+        
+        .recommendation-item.low {
+            background: #f0fdf4;
+            border-left-color: #16a34a;
+        }
+        
+        .rec-priority {
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            margin-bottom: 0.5rem;
+        }
+        
+        .rec-priority.high {
+            color: #dc2626;
+        }
+        
+        .rec-priority.medium {
+            color: #f59e0b;
+        }
+        
+        .rec-priority.low {
+            color: #16a34a;
+        }
+        
+        .rec-title {
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+        
+        .rec-description {
+            font-size: 0.9rem;
+            color: #6b7280;
+        }
+        
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+            
+            .sidebar {
+                display: none;
+            }
+            
+            .activity-section {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">PlanGen MCAT</div>
+            </div>
+            
+            <nav>
+                <div class="nav-section">
+                    <h3>Dashboard</h3>
+                    <div class="nav-item active">
+                        <span>📊</span>
+                        Overview
+                    </div>
+                    <div class="nav-item">
+                        <span>📈</span>
+                        Analytics
+                    </div>
+                </div>
+                
+                <div class="nav-section">
+                    <h3>Study Tools</h3>
+                    <div class="nav-item">
+                        <span>📤</span>
+                        Upload Materials
+                    </div>
+                    <div class="nav-item">
+                        <span>📚</span>
+                        My Decks
+                    </div>
+                    <div class="nav-item">
+                        <span>🎯</span>
+                        Practice Tests
+                    </div>
+                </div>
+                
+                <div class="nav-section">
+                    <h3>MCAT Sections</h3>
+                    <div class="nav-item">
+                        <span>🧬</span>
+                        Bio/Biochem
+                    </div>
+                    <div class="nav-item">
+                        <span>⚗️</span>
+                        Chem/Physics
+                    </div>
+                    <div class="nav-item">
+                        <span>🧠</span>
+                        Psych/Soc
+                    </div>
+                    <div class="nav-item">
+                        <span>📖</span>
+                        CARS
+                    </div>
+                </div>
+            </nav>
+        </aside>
+        
+        <main class="main-content">
+            <div class="dashboard-header">
+                <h1>MCAT Dashboard</h1>
+                <div class="test-info">
+                    <div class="test-date">📅 Test Date: March 15, 2024</div>
+                    <div class="countdown">⏱️ 89 days remaining</div>
+                </div>
+            </div>
+            
+            <!-- MCAT Sections Overview -->
+            <div class="sections-grid">
+                <div class="section-card biochem">
+                    <div class="section-header">
+                        <div class="section-title">🧬 Biology/Biochemistry</div>
+                        <div class="section-score">85%</div>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <div class="section-stats">
+                        <span>1,247 cards mastered</span>
+                        <span>Target: 90%</span>
+                    </div>
+                </div>
+                
+                <div class="section-card chemphys">
+                    <div class="section-header">
+                        <div class="section-title">⚗️ Chemistry/Physics</div>
+                        <div class="section-score">60%</div>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <div class="section-stats">
+                        <span>892 cards mastered</span>
+                        <span>Target: 85%</span>
+                    </div>
+                </div>
+                
+                <div class="section-card psychsoc">
+                    <div class="section-header">
+                        <div class="section-title">🧠 Psychology/Sociology</div>
+                        <div class="section-score">40%</div>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <div class="section-stats">
+                        <span>523 cards mastered</span>
+                        <span>Target: 80%</span>
+                    </div>
+                </div>
+                
+                <div class="section-card cars">
+                    <div class="section-header">
+                        <div class="section-title">📖 CARS</div>
+                        <div class="section-score">70%</div>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <div class="section-stats">
+                        <span>445 passages practiced</span>
+                        <span>Target: 85%</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Quick Actions -->
+            <div class="quick-actions">
+                <h3>Quick Actions</h3>
+                <div class="actions-grid">
+                    <a href="#" class="action-button">
+                        <span>📤</span>
+                        Upload New Material
+                    </a>
+                    <a href="#" class="action-button">
+                        <span>🎯</span>
+                        Practice Weak Areas
+                    </a>
+                    <a href="#" class="action-button">
+                        <span>📊</span>
+                        Take Practice Test
+                    </a>
+                    <a href="#" class="action-button">
+                        <span>📈</span>
+                        View Analytics
+                    </a>
+                </div>
+            </div>
+            
+            <!-- Activity Section -->
+            <div class="activity-section">
+                <div class="recent-decks">
+                    <h3>Recent Flashcard Decks</h3>
+                    
+                    <div class="deck-item">
+                        <div class="deck-info">
+                            <h4>Enzyme Kinetics - Chapter 8</h4>
+                            <div class="deck-meta">Bio/Biochem • 47 cards • Created 2 days ago</div>
+                        </div>
+                        <div class="deck-actions">
+                            <button class="btn-sm btn-primary">Review</button>
+                            <button class="btn-sm btn-outline">Export</button>
+                        </div>
+                    </div>
+                    
+                    <div class="deck-item">
+                        <div class="deck-info">
+                            <h4>Organic Chemistry Mechanisms</h4>
+                            <div class="deck-meta">Chem/Physics • 63 cards • Created 5 days ago</div>
+                        </div>
+                        <div class="deck-actions">
+                            <button class="btn-sm btn-primary">Review</button>
+                            <button class="btn-sm btn-outline">Export</button>
+                        </div>
+                    </div>
+                    
+                    <div class="deck-item">
+                        <div class="deck-info">
+                            <h4>Social Psychology Concepts</h4>
+                            <div class="deck-meta">Psych/Soc • 35 cards • Created 1 week ago</div>
+                        </div>
+                        <div class="deck-actions">
+                            <button class="btn-sm btn-primary">Review</button>
+                            <button class="btn-sm btn-outline">Export</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="study-recommendations">
+                    <h3>Study Recommendations</h3>
+                    
+                    <div class="recommendation-item high">
+                        <div class="rec-priority high">🔴 High Priority</div>
+                        <div class="rec-title">Focus on Amino Acid Structures</div>
+                        <div class="rec-description">You're scoring 40% in Psych/Soc. Spend 30 min/day on amino acid memorization.</div>
+                    </div>
+                    
+                    <div class="recommendation-item medium">
+                        <div class="rec-priority medium">🟡 Medium Priority</div>
+                        <div class="rec-title">Review Thermodynamics</div>
+                        <div class="rec-description">Strengthen Chem/Physics foundation with 20 min daily review.</div>
+                    </div>
+                    
+                    <div class="recommendation-item low">
+                        <div class="rec-priority low">🟢 Maintain Strength</div>
+                        <div class="rec-title">Enzyme Kinetics</div>
+                        <div class="rec-description">You're excelling here! Continue light review to maintain 85% mastery.</div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

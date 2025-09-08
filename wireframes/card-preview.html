@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enhanced Card Preview - PlanGen MCAT</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #f1f5f9;
+            color: #1f2937;
+            padding: 2rem;
+        }
+        
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+        
+        .header h1 {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+            color: #2563eb;
+        }
+        
+        .breadcrumb {
+            background: white;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .breadcrumb-path {
+            color: #6b7280;
+            font-size: 0.9rem;
+        }
+        
+        .breadcrumb-path span {
+            color: #2563eb;
+            font-weight: 500;
+        }
+        
+        /* Card Container */
+        .card-container {
+            display: grid;
+            gap: 1.5rem;
+        }
+        
+        .flashcard {
+            background: linear-gradient(135deg, #1f2937, #374151);
+            border-radius: 16px;
+            padding: 2rem;
+            color: white;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        /* Card Header */
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 1.5rem;
+        }
+        
+        .card-badges {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        
+        .badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        
+        .badge.high-yield {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: white;
+            animation: glow 2s infinite alternate;
+        }
+        
+        @keyframes glow {
+            from { box-shadow: 0 0 5px #f59e0b; }
+            to { box-shadow: 0 0 15px #f59e0b; }
+        }
+        
+        .badge.difficulty {
+            background: rgba(99, 102, 241, 0.2);
+            color: #6366f1;
+            border: 1px solid #6366f1;
+        }
+        
+        .badge.section {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+            border: 1px solid #10b981;
+        }
+        
+        .card-number {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-size: 0.9rem;
+        }
+        
+        /* Question Section */
+        .question-section {
+            margin-bottom: 1.5rem;
+        }
+        
+        .question-label {
+            display: flex;
+            align-items: center;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #93c5fd;
+            margin-bottom: 0.75rem;
+        }
+        
+        .question-label::before {
+            content: "❓";
+            margin-right: 0.5rem;
+        }
+        
+        .question-text {
+            font-size: 1.1rem;
+            line-height: 1.6;
+            margin-bottom: 1rem;
+        }
+        
+        .cloze-highlight {
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+            color: white;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+        
+        /* Image Section */
+        .image-section {
+            background: white;
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 1.5rem;
+            text-align: center;
+        }
+        
+        .card-image {
+            max-width: 100%;
+            height: 200px;
+            object-fit: contain;
+            border-radius: 8px;
+            margin-bottom: 0.5rem;
+        }
+        
+        .image-caption {
+            font-size: 0.85rem;
+            color: #6b7280;
+            font-style: italic;
+        }
+        
+        /* Answer Section */
+        .answer-section {
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+            padding-top: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        .answer-label {
+            display: flex;
+            align-items: center;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #86efac;
+            margin-bottom: 0.75rem;
+        }
+        
+        .answer-label::before {
+            content: "✅";
+            margin-right: 0.5rem;
+        }
+        
+        .answer-text {
+            font-size: 1rem;
+            line-height: 1.6;
+            color: #e5e7eb;
+        }
+        
+        /* Links Section */
+        .links-section {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        .links-group {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 1rem;
+        }
+        
+        .links-group h4 {
+            font-size: 0.9rem;
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+        }
+        
+        .source-links h4::before {
+            content: "🔗";
+            margin-right: 0.5rem;
+        }
+        
+        .suggested-links h4::before {
+            content: "💡";
+            margin-right: 0.5rem;
+        }
+        
+        .link-item {
+            display: flex;
+            align-items: center;
+            padding: 0.5rem;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 6px;
+            margin-bottom: 0.5rem;
+            text-decoration: none;
+            color: white;
+            transition: all 0.2s;
+        }
+        
+        .link-item:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateX(4px);
+        }
+        
+        .link-item span {
+            margin-right: 0.5rem;
+        }
+        
+        /* Tags Section */
+        .tags-section {
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+            padding-top: 1rem;
+        }
+        
+        .tags-label {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #c084fc;
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+        }
+        
+        .tags-label::before {
+            content: "🏷️";
+            margin-right: 0.5rem;
+        }
+        
+        .tags-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+        
+        .tag {
+            background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+            color: white;
+            padding: 0.3rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            font-family: 'Monaco', 'Consolas', monospace;
+        }
+        
+        /* Multiple Cards */
+        .card-2 {
+            background: linear-gradient(135deg, #065f46, #047857);
+        }
+        
+        .card-2 .badge.section {
+            background: rgba(52, 211, 153, 0.2);
+            color: #34d399;
+            border-color: #34d399;
+        }
+        
+        .card-3 {
+            background: linear-gradient(135deg, #7c2d12, #92400e);
+        }
+        
+        .card-3 .badge.section {
+            background: rgba(251, 146, 60, 0.2);
+            color: #fb923c;
+            border-color: #fb923c;
+        }
+        
+        /* Statistics Panel */
+        .stats-panel {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-top: 2rem;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            text-align: center;
+        }
+        
+        .stat-item h3 {
+            font-size: 1.5rem;
+            color: #2563eb;
+            margin-bottom: 0.25rem;
+        }
+        
+        .stat-item p {
+            color: #6b7280;
+            font-size: 0.9rem;
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .links-section {
+                grid-template-columns: 1fr;
+            }
+            
+            .card-header {
+                flex-direction: column;
+                gap: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Enhanced MCAT Flashcard Preview</h1>
+            <p>Professional cards with AAMC categorization and smart features</p>
+        </div>
+        
+        <div class="breadcrumb">
+            <div class="breadcrumb-path">
+                <span>Biology/Biochemistry</span> > <span>Cellular Respiration</span> > <span>Enzyme Kinetics</span> > Generated from "Chapter 8: Metabolism.pdf"
+            </div>
+        </div>
+        
+        <div class="card-container">
+            <!-- Card 1: High-Yield Biochemistry -->
+            <div class="flashcard">
+                <div class="card-header">
+                    <div class="card-badges">
+                        <div class="badge high-yield">🏆 HIGH-YIELD</div>
+                        <div class="badge difficulty">📊 DIFFICULTY: S</div>
+                        <div class="badge section">🧬 BIO/BIOCHEM</div>
+                    </div>
+                    <div class="card-number">Card 1 of 47</div>
+                </div>
+                
+                <div class="question-section">
+                    <div class="question-label">Fill-in-the-Blank Question</div>
+                    <div class="question-text">
+                        The <span class="cloze-highlight">{{c1::electron transport chain}}</span> produces ATP through the process of <span class="cloze-highlight">{{c2::chemiosmosis}}</span>, where protons flow through ATP synthase.
+                    </div>
+                </div>
+                
+                <div class="image-section">
+                    <img src="https://via.placeholder.com/400x200/2563eb/ffffff?text=🔬+Mitochondria+ETC+Diagram" alt="Electron Transport Chain Diagram" class="card-image">
+                    <div class="image-caption">Cross-section of mitochondria showing electron transport chain and ATP synthesis</div>
+                </div>
+                
+                <div class="answer-section">
+                    <div class="answer-label">Detailed Answer</div>
+                    <div class="answer-text">
+                        The electron transport chain is a series of protein complexes embedded in the inner mitochondrial membrane that transfers electrons from NADH and FADH2 to oxygen. This process pumps protons into the intermembrane space, creating a proton gradient that drives ATP synthesis through chemiosmosis.
+                    </div>
+                </div>
+                
+                <div class="links-section">
+                    <div class="links-group source-links">
+                        <h4>From Your Document:</h4>
+                        <a href="#" class="link-item">
+                            <span>📄</span>
+                            Figure 8.3: ETC Complex Overview
+                        </a>
+                        <a href="#" class="link-item">
+                            <span>📊</span>
+                            Table 8.1: ATP Yield Calculations
+                        </a>
+                    </div>
+                    
+                    <div class="links-group suggested-links">
+                        <h4>PlanGen Suggested:</h4>
+                        <a href="#" class="link-item">
+                            <span>🎓</span>
+                            Khan Academy: ATP Synthesis
+                        </a>
+                        <a href="#" class="link-item">
+                            <span>📺</span>
+                            YouTube: ETC Animation
+                        </a>
+                    </div>
+                </div>
+                
+                <div class="tags-section">
+                    <div class="tags-label">AAMC Classification & Tags</div>
+                    <div class="tags-container">
+                        <div class="tag">#AAMC-1A</div>
+                        <div class="tag">#Biochemistry</div>
+                        <div class="tag">#Metabolism</div>
+                        <div class="tag">#HighYield</div>
+                        <div class="tag">#Mitochondria</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Card 2: Chemistry/Physics -->
+            <div class="flashcard card-2">
+                <div class="card-header">
+                    <div class="card-badges">
+                        <div class="badge difficulty">📊 DIFFICULTY: P</div>
+                        <div class="badge section">⚗️ CHEM/PHYS</div>
+                    </div>
+                    <div class="card-number">Card 2 of 47</div>
+                </div>
+                
+                <div class="question-section">
+                    <div class="question-label">Concept Application</div>
+                    <div class="question-text">
+                        Calculate the theoretical ATP yield from one molecule of <span class="cloze-highlight">{{c1::glucose}}</span> during aerobic cellular respiration, including glycolysis, Krebs cycle, and electron transport.
+                    </div>
+                </div>
+                
+                <div class="answer-section">
+                    <div class="answer-label">Complete Calculation</div>
+                    <div class="answer-text">
+                        Glycolysis: 2 ATP (net) + 2 NADH (6 ATP)<br>
+                        Krebs Cycle: 2 ATP + 6 NADH (18 ATP) + 2 FADH2 (4 ATP)<br>
+                        Total theoretical yield: <strong>32 ATP per glucose</strong>
+                    </div>
+                </div>
+                
+                <div class="links-section">
+                    <div class="links-group source-links">
+                        <h4>From Your Document:</h4>
+                        <a href="#" class="link-item">
+                            <span>🧮</span>
+                            ATP Calculation Worksheet
+                        </a>
+                    </div>
+                    
+                    <div class="links-group suggested-links">
+                        <h4>PlanGen Suggested:</h4>
+                        <a href="#" class="link-item">
+                            <span>📊</span>
+                            Interactive ATP Calculator
+                        </a>
+                    </div>
+                </div>
+                
+                <div class="tags-section">
+                    <div class="tags-label">AAMC Classification & Tags</div>
+                    <div class="tags-container">
+                        <div class="tag">#AAMC-1B</div>
+                        <div class="tag">#Energetics</div>
+                        <div class="tag">#Calculations</div>
+                        <div class="tag">#Glucose</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Card 3: Psychology/Sociology -->
+            <div class="flashcard card-3">
+                <div class="card-header">
+                    <div class="card-badges">
+                        <div class="badge difficulty">📊 DIFFICULTY: D</div>
+                        <div class="badge section">🧠 PSYCH/SOC</div>
+                    </div>
+                    <div class="card-number">Card 3 of 47</div>
+                </div>
+                
+                <div class="question-section">
+                    <div class="question-label">Critical Analysis</div>
+                    <div class="question-text">
+                        Explain how <span class="cloze-highlight">{{c1::social cognitive theory}}</span> would interpret the role of self-efficacy in a medical student's approach to MCAT preparation.
+                    </div>
+                </div>
+                
+                <div class="answer-section">
+                    <div class="answer-label">Theoretical Application</div>
+                    <div class="answer-text">
+                        Social cognitive theory emphasizes the interaction between behavior, personal factors, and environment. Self-efficacy (belief in one's ability to succeed) would influence study strategies, persistence through difficult material, and overall performance expectations.
+                    </div>
+                </div>
+                
+                <div class="tags-section">
+                    <div class="tags-label">AAMC Classification & Tags</div>
+                    <div class="tags-container">
+                        <div class="tag">#AAMC-6A</div>
+                        <div class="tag">#SocialCognitive</div>
+                        <div class="tag">#SelfEfficacy</div>
+                        <div class="tag">#Learning</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="stats-panel">
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <h3>47</h3>
+                    <p>Total Cards Generated</p>
+                </div>
+                <div class="stat-item">
+                    <h3>12</h3>
+                    <p>High-Yield Cards</p>
+                </div>
+                <div class="stat-item">
+                    <h3>8</h3>
+                    <p>Images Extracted</p>
+                </div>
+                <div class="stat-item">
+                    <h3>24</h3>
+                    <p>Source Links Found</p>
+                </div>
+                <div class="stat-item">
+                    <h3>100%</h3>
+                    <p>Content Accuracy</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
