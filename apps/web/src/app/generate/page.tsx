@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { GeneratedDeck, DeckGenerationSettings } from '../../types';
 import { deckApi } from '../../lib/api';
+import EnhancedCardPreview from '../../components/EnhancedCardPreview';
 import {
   DEFAULT_WORKSPACE_ID,
   DEFAULT_DECK_TITLE,
@@ -23,6 +24,7 @@ export default function GeneratePage() {
   const [difficulty, setDifficulty] = useState('Auto-detect from content');
   const [isProcessing, setIsProcessing] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [showFullPreview, setShowFullPreview] = useState(false);
   const [generatedDeck, setGeneratedDeck] = useState<GeneratedDeck | null>(null);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -53,7 +55,7 @@ export default function GeneratePage() {
         useFillInTheBlank: fillInBlank,
         useDarkTheme: true,
         subject: 'General',
-        difficultyLevel: difficulty.toLowerCase().replace(/[^a-z]/g, ''),
+        difficultyLevel: difficulty.toLowerCase().replace(/[^a-z]/g, '') as 'beginner' | 'intermediate' | 'advanced',
         cardCount: cardCount
       };
 
@@ -329,57 +331,88 @@ export default function GeneratePage() {
                     <div className="text-sm text-gray-600">Cards</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-blue-600">8</div>
-                    <div className="text-sm text-gray-600">Images</div>
+                    <div className="text-2xl font-bold text-blue-600">✓</div>
+                    <div className="text-sm text-gray-600">Generated</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-blue-600">12</div>
-                    <div className="text-sm text-gray-600">Links</div>
+                    <div className="text-2xl font-bold text-blue-600">📚</div>
+                    <div className="text-sm text-gray-600">Ready</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-blue-600">100%</div>
-                    <div className="text-sm text-gray-600">Accuracy</div>
+                    <div className="text-2xl font-bold text-blue-600">🎯</div>
+                    <div className="text-sm text-gray-600">Quality</div>
                   </div>
                 </div>
 
-                {/* Sample Cards */}
-                <div className="space-y-4 max-h-96 overflow-y-auto mb-8">
-                  {generatedDeck.cardsPreview?.map((card, index) => (
-                    <div key={index} className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4 hover:border-blue-400 transition-colors">
-                      <div className="font-semibold text-gray-900 mb-2">
-                        Q: {card.front}
+                {/* Preview & Download Buttons */}
+                <div className="grid grid-cols-2 gap-4 mb-8">
+                  <button 
+                    onClick={() => setShowFullPreview(true)}
+                    className="bg-gradient-to-r from-purple-600 to-purple-700 text-white px-6 py-4 rounded-xl font-bold text-lg hover:shadow-lg hover:scale-105 transition-all duration-300"
+                  >
+                    👁️ Full Card Preview
+                  </button>
+                  <button 
+                    onClick={exportDeck}
+                    className="bg-gradient-to-r from-blue-600 to-blue-800 text-white px-6 py-4 rounded-xl font-bold text-lg hover:shadow-lg hover:scale-105 transition-all duration-300"
+                  >
+                    📥 Download Anki Deck
+                  </button>
+                </div>
+
+                {/* Quick Preview - First 3 Cards */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-semibold text-gray-700 mb-4">Quick Preview (3 of {generatedDeck.cardCount} cards):</h3>
+                  {generatedDeck.cardsPreview?.slice(0, 3).map((card, index) => (
+                    <div key={index} className="bg-white border-2 border-gray-200 rounded-lg p-4">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-medium text-blue-600 bg-blue-100 px-2 py-1 rounded-full">
+                          Card {index + 1}
+                        </span>
+                        <span className="text-xs text-gray-500">
+                          {card.type === 'cloze' ? 'Fill-in-blank' : 'Q&A'}
+                        </span>
                       </div>
-                      <div className="text-gray-700 text-sm leading-relaxed mb-2">
-                        A: {card.back}
+                      <div className="text-lg font-medium text-gray-900 mb-2">
+                        {card.front.length > 100 ? card.front.substring(0, 100) + '...' : card.front}
                       </div>
-                      {card.imageUrl && (
-                        <div className="mb-2">
-                          <img src={card.imageUrl} alt="Card visual" className="max-w-full h-32 object-contain rounded border" />
-                        </div>
-                      )}
-                      {card.videoLinks?.documentLinks?.length > 0 && (
-                        <div className="text-xs text-blue-600 mb-1">
-                          🔗 Document links: {card.videoLinks.documentLinks.length}
-                        </div>
-                      )}
-                      <div className="text-xs text-gray-500">
-                        📊 {card.type || 'basic'} • 🎯 From input content
+                      <div className="text-sm text-gray-600">
+                        {card.back.length > 80 ? card.back.substring(0, 80) + '...' : card.back}
                       </div>
                     </div>
                   ))}
-                  <div className="text-center text-gray-500 text-sm">
-                    Showing {generatedDeck.cardsPreview?.length || 0} of {generatedDeck.cardCount} cards
+                  <div className="text-center">
+                    <button 
+                      onClick={() => setShowFullPreview(true)}
+                      className="text-purple-600 hover:text-purple-800 font-medium"
+                    >
+                      → View all {generatedDeck.cardCount} cards with enhanced preview
+                    </button>
                   </div>
                 </div>
+              </div>
+            )}
 
-                {/* Export Section */}
-                <div className="border-t pt-8">
-                  <button 
-                    onClick={exportDeck}
-                    className="w-full bg-gradient-to-r from-blue-600 to-blue-800 text-white px-6 py-4 rounded-xl font-bold text-lg hover:shadow-lg hover:scale-105 transition-all duration-300"
-                  >
-                    📥 Download Anki Deck (.apkg)
-                  </button>
+            {/* Enhanced Full Preview Modal */}
+            {showFullPreview && generatedDeck && (
+              <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+                <div className="bg-white rounded-xl max-w-7xl max-h-[90vh] w-full overflow-hidden">
+                  <div className="p-4 border-b flex justify-between items-center">
+                    <h2 className="text-xl font-bold">{generatedDeck.title} - Full Preview</h2>
+                    <button
+                      onClick={() => setShowFullPreview(false)}
+                      className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                    >
+                      Close Preview
+                    </button>
+                  </div>
+                  <div className="overflow-auto max-h-[calc(90vh-80px)]">
+                    <EnhancedCardPreview
+                      cards={generatedDeck.cardsPreview || []}
+                      totalCardCount={generatedDeck.cardCount}
+                      deckTitle={generatedDeck.title}
+                    />
+                  </div>
                 </div>
               </div>
             )}

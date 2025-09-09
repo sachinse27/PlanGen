@@ -1,185 +1,261 @@
+import { useState } from 'react';
 import { Card } from '../types';
-import { CARD_PREVIEW_LIMIT } from '../lib/constants';
 
 interface EnhancedCardPreviewProps {
   cards: Card[];
   totalCardCount: number;
-  darkTheme?: boolean;
+  deckTitle: string;
 }
 
-export default function EnhancedCardPreview({ cards, totalCardCount, darkTheme = false }: EnhancedCardPreviewProps) {
-  const themeClasses = darkTheme 
-    ? 'bg-gray-800 border-gray-700 text-white'
-    : 'bg-white border-gray-200 text-gray-900';
+export default function EnhancedCardPreview({ cards, totalCardCount, deckTitle }: EnhancedCardPreviewProps) {
+  const [currentPage, setCurrentPage] = useState(0);
+  const [hoveredCard, setHoveredCard] = useState<number | null>(null);
+  
+  const cardsPerPage = 10;
+  const totalPages = Math.ceil(cards.length / cardsPerPage);
+  const startIndex = currentPage * cardsPerPage;
+  const endIndex = startIndex + cardsPerPage;
+  const currentCards = cards.slice(startIndex, endIndex);
+
+  const nextPage = () => {
+    if (currentPage < totalPages - 1) {
+      setCurrentPage(currentPage + 1);
+    }
+  };
+
+  const prevPage = () => {
+    if (currentPage > 0) {
+      setCurrentPage(currentPage - 1);
+    }
+  };
+
+  const goToPage = (page: number) => {
+    setCurrentPage(page);
+  };
 
   return (
-    <div className={`border-t p-4 mx-3 mb-3 rounded ${themeClasses}`}>
-      <h4 className={`font-medium text-sm mb-3 ${darkTheme ? 'text-gray-200' : 'text-gray-700'}`}>
-        Enhanced Flashcard Preview:
-      </h4>
-      
-      <div className="space-y-4 max-h-96 overflow-y-auto">
-        {cards.map((card, index) => (
-          <div 
-            key={index} 
-            className={`border rounded-lg p-4 ${darkTheme ? 'border-gray-600 bg-gray-900' : 'border-gray-300 bg-gray-50'} ${card.isVisual ? (darkTheme ? 'border-l-4 border-l-purple-500' : 'border-l-4 border-l-purple-600') : ''}`}
-          >
-            {/* Visual Card Indicator */}
-            {card.isVisual && (
-              <div className={`flex items-center gap-1 mb-2 text-xs ${darkTheme ? 'text-purple-400' : 'text-purple-600'}`}>
-                <span>🎨</span>
-                <span className="font-medium">Visual Learning Card</span>
-              </div>
-            )}
-            {/* Card Image */}
-            {card.imageUrl && (
-              <div className="mb-3">
-                <img 
-                  src={card.imageUrl} 
-                  alt={card.imagePrompt || "Educational visual aid"}
-                  className="w-full h-40 object-contain rounded border bg-white p-2"
-                  onError={(e) => {
-                    const target = e.target as HTMLImageElement;
-                    // Show placeholder text instead of hiding
-                    const placeholder = document.createElement('div');
-                    placeholder.className = 'w-full h-40 flex items-center justify-center border rounded bg-gray-100 text-gray-500 text-sm';
-                    placeholder.textContent = '🖼️ Image: ' + (card.imagePrompt || 'Visual diagram');
-                    target.parentNode?.replaceChild(placeholder, target);
-                  }}
-                />
-                {card.imagePrompt && (
-                  <p className={`text-xs mt-1 italic ${darkTheme ? 'text-gray-400' : 'text-gray-500'}`}>
-                    {card.imagePrompt}
-                  </p>
-                )}
-              </div>
-            )}
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-6">
+      {/* Header */}
+      <div className="max-w-7xl mx-auto mb-8">
+        <div className="text-center">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">{deckTitle}</h1>
+          <p className="text-gray-600">
+            {totalCardCount} cards total • Page {currentPage + 1} of {totalPages}
+          </p>
+        </div>
+      </div>
 
-            {/* Fill-in-the-blank Question */}
-            {card.fillInTheBlank ? (
-              <div className="mb-3">
-                <span className={`text-xs font-semibold ${darkTheme ? 'text-blue-400' : 'text-blue-600'}`}>
-                  Fill-in-the-blank Q{index + 1}:
-                </span>
-                <div className={`text-sm font-medium mt-1 ${darkTheme ? 'text-gray-100' : 'text-gray-900'}`}>
-                  {card.fillInTheBlank.question.replace(/\{\{c\d+::(.*?)\}\}/g, '_____')}
-                </div>
-                <div className={`text-xs mt-1 ${darkTheme ? 'text-gray-400' : 'text-gray-500'}`}>
-                  Blanks: {card.fillInTheBlank.blanks.join(', ')}
-                </div>
-              </div>
-            ) : (
-              <div className="mb-3">
-                <span className={`text-xs font-semibold ${darkTheme ? 'text-blue-400' : 'text-blue-600'}`}>
-                  Q{index + 1}:
-                </span>
-                <div className={`text-sm font-medium mt-1 ${darkTheme ? 'text-gray-100' : 'text-gray-900'}`}>
-                  {card.front}
-                </div>
-              </div>
-            )}
+      {/* Cards Grid */}
+      <div className="max-w-7xl mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-8 mb-8">
+          {currentCards.map((card, index) => {
+            const cardIndex = startIndex + index;
+            const isHovered = hoveredCard === cardIndex;
+            
+            return (
+              <div
+                key={cardIndex}
+                className="relative group"
+                onMouseEnter={() => setHoveredCard(cardIndex)}
+                onMouseLeave={() => setHoveredCard(null)}
+              >
+                {/* Card Container */}
+                <div className="relative w-full h-[500px] perspective-1000">
+                  <div className={`
+                    relative w-full h-full transition-transform duration-500 preserve-3d
+                    ${isHovered ? 'rotate-y-180' : ''}
+                  `}>
+                    
+                    {/* Front Side - Question */}
+                    <div className="absolute inset-0 w-full h-full backface-hidden">
+                      <div className="h-full bg-white rounded-xl shadow-lg border-2 border-blue-200 p-6 flex flex-col justify-between hover:shadow-xl transition-shadow">
+                        {/* Card Number */}
+                        <div className="flex justify-between items-start mb-4">
+                          <span className="bg-blue-100 text-blue-800 text-sm font-semibold px-3 py-1 rounded-full">
+                            Card {cardIndex + 1}
+                          </span>
+                          <div className="text-xs text-gray-400">
+                            Hover to reveal
+                          </div>
+                        </div>
+                        
+                        {/* Question */}
+                        <div className="flex-1 flex items-center justify-center">
+                          <div className="text-center">
+                            <div className="text-lg font-semibold text-gray-900 mb-3">
+                              {card.front}
+                            </div>
+                            {card.imageUrl && (
+                              <div className="mt-4">
+                                <img 
+                                  src={card.imageUrl} 
+                                  alt="Question visual"
+                                  className="max-w-full h-32 object-contain mx-auto rounded shadow-sm border"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        
+                        {/* Tags */}
+                        {card.tags && card.tags.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-4">
+                            {card.tags.slice(0, 2).map((tag, i) => (
+                              <span key={i} className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded">
+                                {tag}
+                              </span>
+                            ))}
+                            {card.tags.length > 2 && (
+                              <span className="text-xs text-gray-400">+{card.tags.length - 2}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
 
-            {/* Answer */}
-            <div className={`border-t pt-3 mt-3 ${darkTheme ? 'border-gray-600' : 'border-gray-200'}`}>
-              <span className={`text-xs font-semibold ${darkTheme ? 'text-green-400' : 'text-green-600'}`}>
-                Answer:
-              </span>
-              <div className={`text-sm mt-1 ${darkTheme ? 'text-gray-200' : 'text-gray-700'}`}>
-                {card.back}
-              </div>
-            </div>
+                    {/* Back Side - Answer & Resources */}
+                    <div className="absolute inset-0 w-full h-full backface-hidden rotate-y-180">
+                      <div className="h-full bg-gradient-to-br from-green-50 to-emerald-100 rounded-xl shadow-lg border-2 border-green-200 p-6 flex flex-col">
+                        {/* Answer Header */}
+                        <div className="flex justify-between items-start mb-4">
+                          <span className="bg-green-100 text-green-800 text-sm font-semibold px-3 py-1 rounded-full">
+                            Answer
+                          </span>
+                          <div className="text-xs text-gray-400">
+                            Card {cardIndex + 1}
+                          </div>
+                        </div>
+                        
+                        {/* Answer Text */}
+                        <div className="mb-4 flex-1">
+                          <div className="text-sm font-medium text-gray-900 mb-3">
+                            {card.back}
+                          </div>
+                          
+                          {/* Fill in the blank info */}
+                          {card.fillInTheBlank && (
+                            <div className="text-xs text-gray-600 bg-white/50 p-2 rounded">
+                              <strong>Fill-in-the-blank:</strong>{' '}
+                              <span dangerouslySetInnerHTML={{
+                                __html: card.fillInTheBlank.question
+                                  .replace(/\{\{c\d+::(.*?)\}\}/g, '<span class="bg-yellow-200 px-1 rounded font-semibold">$1</span>')
+                              }} />
+                            </div>
+                          )}
+                        </div>
 
-            {/* Hierarchical Tags */}
-            {card.hierarchicalTags && card.hierarchicalTags.length > 0 && (
-              <div className="mt-3">
-                <span className={`text-xs font-semibold ${darkTheme ? 'text-purple-400' : 'text-purple-600'} block mb-1`}>
-                  Topics:
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {card.hierarchicalTags.map((tag, i) => (
-                    <span 
-                      key={i} 
-                      className={`text-xs px-2 py-0.5 rounded font-mono ${
-                        darkTheme 
-                          ? 'bg-purple-900 text-purple-200 border border-purple-700' 
-                          : 'bg-purple-100 text-purple-700 border border-purple-200'
-                      }`}
-                    >
-                      {tag}
-                    </span>
-                  ))}
+                        {/* Resources Section */}
+                        {card.references && (
+                          <div className="space-y-2 text-xs">
+                            {/* Video Links */}
+                            {card.references.videoLinks && card.references.videoLinks.length > 0 && (
+                              <div>
+                                <div className="font-semibold text-red-600 mb-1">📺 PlanGen Videos:</div>
+                                {card.references.videoLinks.slice(0, 1).map((link, i) => (
+                                  <a key={i} href={link} target="_blank" rel="noopener noreferrer" 
+                                     className="block text-blue-600 hover:underline truncate">
+                                    {link.includes('youtube') ? 'YouTube Video' : 'Video Link'}
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+                            
+                            {/* Educational Links */}
+                            {card.references.educationalLinks && card.references.educationalLinks.length > 0 && (
+                              <div>
+                                <div className="font-semibold text-blue-600 mb-1">🎓 PlanGen Learning:</div>
+                                {card.references.educationalLinks.slice(0, 2).map((link, i) => (
+                                  <a key={i} href={link} target="_blank" rel="noopener noreferrer"
+                                     className="block text-blue-600 hover:underline truncate">
+                                    {link.includes('khan') ? 'Khan Academy' : 
+                                     link.includes('coursera') ? 'Coursera' :
+                                     link.includes('mit') ? 'MIT Resources' : 'Educational Resource'}
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+                            
+                            {/* PlanGen Suggested Searches */}
+                            {card.references.suggestedSearches && card.references.suggestedSearches.length > 0 && (
+                              <div>
+                                <div className="font-semibold text-purple-600 mb-1">🔍 PlanGen Suggests:</div>
+                                <div className="space-y-1">
+                                  {card.references.suggestedSearches.slice(0, 2).map((search, i) => (
+                                    <div key={i} className="text-gray-600 text-xs bg-white/50 px-2 py-1 rounded">
+                                      "{search}"
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-            )}
+            );
+          })}
+        </div>
 
-            {/* Video Links */}
-            {card.videoLinks && (card.videoLinks.khanAcademy || card.videoLinks.youtube) && (
-              <div className="mt-3">
-                <span className={`text-xs font-semibold ${darkTheme ? 'text-red-400' : 'text-red-600'} block mb-1`}>
-                  Study Resources:
-                </span>
-                <div className="flex gap-2 text-xs flex-wrap">
-                  {card.videoLinks.khanAcademy && (
-                    <a 
-                      href={card.videoLinks.khanAcademy}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`px-2 py-1 rounded hover:opacity-80 transition-opacity ${
-                        darkTheme 
-                          ? 'bg-blue-900 text-blue-200 hover:bg-blue-800' 
-                          : 'bg-blue-100 text-blue-700 hover:bg-blue-200'
-                      }`}
-                    >
-                      🎓 Khan Academy
-                    </a>
-                  )}
-                  {card.videoLinks.youtube && (
-                    <a 
-                      href={card.videoLinks.youtube}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`px-2 py-1 rounded hover:opacity-80 transition-opacity ${
-                        darkTheme 
-                          ? 'bg-red-900 text-red-200 hover:bg-red-800' 
-                          : 'bg-red-100 text-red-700 hover:bg-red-200'
-                      }`}
-                    >
-                      📺 YouTube
-                    </a>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Regular tags (fallback) */}
-            {card.tags && card.tags.length > 0 && !card.hierarchicalTags && (
-              <div className="mt-3 flex gap-1 flex-wrap">
-                {card.tags.map((tag, i) => (
-                  <span 
-                    key={i} 
-                    className={`text-xs px-2 py-0.5 rounded ${
-                      darkTheme 
-                        ? 'bg-gray-700 text-gray-300' 
-                        : 'bg-blue-100 text-blue-700'
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="flex justify-center items-center space-x-4">
+            <button
+              onClick={prevPage}
+              disabled={currentPage === 0}
+              className="px-4 py-2 bg-white border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Previous
+            </button>
+            
+            <div className="flex space-x-2">
+              {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => {
+                let pageNum = i;
+                if (totalPages > 7 && currentPage > 3) {
+                  pageNum = Math.max(0, Math.min(totalPages - 7, currentPage - 3)) + i;
+                }
+                
+                return (
+                  <button
+                    key={pageNum}
+                    onClick={() => goToPage(pageNum)}
+                    className={`w-10 h-10 rounded-md text-sm font-medium ${
+                      currentPage === pageNum
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
                     }`}
                   >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            )}
+                    {pageNum + 1}
+                  </button>
+                );
+              })}
+            </div>
+            
+            <button
+              onClick={nextPage}
+              disabled={currentPage === totalPages - 1}
+              className="px-4 py-2 bg-white border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Next
+            </button>
           </div>
-        ))}
-      </div>
-      
-      {totalCardCount > CARD_PREVIEW_LIMIT && (
-        <div className={`mt-3 text-xs italic text-center ${
-          darkTheme ? 'text-gray-400' : 'text-gray-500'
-        }`}>
-          Showing first {CARD_PREVIEW_LIMIT} of {totalCardCount} enhanced cards. 
-          Download the deck to see all cards with full features.
+        )}
+
+        {/* Download Section */}
+        <div className="mt-12 text-center">
+          <div className="bg-white rounded-lg shadow-md p-6 max-w-md mx-auto">
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">Ready to Study?</h3>
+            <p className="text-gray-600 mb-4">
+              Download your {totalCardCount} flashcards to start studying with Anki.
+            </p>
+            <button className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-6 rounded-lg transition-colors">
+              Download Deck (.apkg)
+            </button>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

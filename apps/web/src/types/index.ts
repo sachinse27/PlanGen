@@ -5,6 +5,9 @@ export interface Card {
   hierarchicalTags?: string[];
   type?: string;
   imageUrl?: string;
+  imagePrompt?: string;
+  hasImage?: boolean;
+  isVisual?: boolean;
   videoLinks?: {
     khanAcademy?: string;
     youtube?: string;
@@ -12,6 +15,12 @@ export interface Card {
   fillInTheBlank?: {
     question: string;
     blanks: string[];
+  };
+  references?: {
+    videoLinks?: string[];
+    educationalLinks?: string[];
+    documentReferences?: string[];
+    suggestedSearches?: string[];
   };
 }
 

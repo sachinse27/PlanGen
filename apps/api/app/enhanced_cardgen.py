@@ -3,11 +3,15 @@ import re
 from typing import List, Dict, Optional
 from .llm_service import LLMService
 from .visual_enhancement_service import visual_service
+from .document_chunker import DocumentChunker
+from .educational_intelligence import EducationalIntelligenceService
 import requests
 
 class EnhancedCardGenerator:
     def __init__(self):
         self.llm = LLMService()
+        self.chunker = DocumentChunker()
+        self.edu_intelligence = EducationalIntelligenceService()
     
     def generate_cards_from_notes(
         self,
@@ -21,6 +25,21 @@ class EnhancedCardGenerator:
         # Store extracted content for use in card enhancement
         self.extracted_content = extracted_content or {'urls': [], 'images': []}
         
+        # Fast processing mode - skip heavy features for now
+        print("Fast processing mode enabled for performance")
+        
+        # Always use fast standard processing - disable chunking for performance
+        # Only use chunking for extremely large documents (>500k chars)
+        if len(notes) > 500000:  # 500k chars threshold - very rare
+            cards = self._generate_cards_with_chunking(notes, settings, quality)
+        else:
+            # Standard processing for most documents (fast mode)
+            cards = self._generate_cards_standard(notes, settings, quality)
+        
+        return cards
+    
+    def _generate_cards_standard(self, notes: str, settings: Dict, quality: str) -> List[Dict]:
+        """Standard card generation for smaller documents."""
         # Build enhanced prompt based on settings
         prompt = self._build_enhanced_prompt(notes, settings)
         
@@ -31,36 +50,107 @@ class EnhancedCardGenerator:
             cards_data = self._parse_llm_response(res.text)
             enhanced_cards = []
             
-            # Process cards using only input content
-            for card_data in cards_data:
-                enhanced_card = self._enhance_card_with_extracted_content(card_data, settings)
+            # Process cards with smart percentage-based enhancement
+            total_cards = len(cards_data)
+            for idx, card_data in enumerate(cards_data):
+                enhanced_card = self._enhance_card_with_extracted_content(
+                    card_data, settings, card_index=idx, total_cards=total_cards
+                )
                 enhanced_cards.append(enhanced_card)
             
             return enhanced_cards
             
         except Exception as e:
+            print(f"Standard card generation error: {e}")
             # Fallback with enhanced features
             return self._create_fallback_cards(settings)
+    
+    def _generate_cards_with_chunking(self, notes: str, settings: Dict, quality: str) -> List[Dict]:
+        """Generate cards from large documents using intelligent chunking."""
+        print(f"Large document detected ({len(notes)} chars), using smart chunking...")
+        
+        # Split document into intelligent chunks
+        chunks = self.chunker.chunk_document(notes, preserve_structure=True)
+        chunk_summary = self.chunker.get_chunk_summary(chunks)
+        
+        print(f"Document split into {chunk_summary['total_chunks']} chunks")
+        print(f"Estimated processing time: {chunk_summary['estimated_processing_time_minutes']:.1f} minutes")
+        
+        all_cards = []
+        
+        # Process each chunk
+        for i, chunk in enumerate(chunks):
+            print(f"Processing chunk {i+1}/{len(chunks)} ({chunk['word_count']} words)...")
+            
+            try:
+                # Generate cards for this chunk
+                chunk_cards = self._generate_cards_standard(chunk['text'], settings, quality)
+                
+                # Add chunk metadata to cards
+                for card in chunk_cards:
+                    card['chunk_index'] = i
+                    card['chunk_type'] = chunk['section_type']
+                    card['source_section'] = f"Section {i+1} of {len(chunks)}"
+                
+                all_cards.extend(chunk_cards)
+                
+            except Exception as e:
+                print(f"Error processing chunk {i+1}: {e}")
+                continue
+        
+        # Post-process to remove duplicates and merge similar cards
+        deduplicated_cards = self._deduplicate_cards(all_cards)
+        
+        print(f"Generated {len(deduplicated_cards)} cards from {len(chunks)} chunks")
+        return deduplicated_cards
+    
+    def _deduplicate_cards(self, cards: List[Dict]) -> List[Dict]:
+        """Remove duplicate cards and merge similar ones."""
+        if not cards:
+            return cards
+        
+        # Simple deduplication based on question similarity
+        unique_cards = []
+        seen_questions = set()
+        
+        for card in cards:
+            question_key = card.get('front', '').lower().strip()[:100]  # First 100 chars
+            
+            if question_key not in seen_questions:
+                seen_questions.add(question_key)
+                unique_cards.append(card)
+        
+        return unique_cards
     
     def _build_enhanced_prompt(self, notes: str, settings: Dict) -> str:
         """Build an advanced prompt based on user settings with strict input-only constraints."""
         
-        base_prompt = f"""You are a flashcard generator that creates Q&A based STRICTLY on the provided input content ONLY.
+        base_prompt = f"""You are an expert flashcard generator. Create {settings.get('cardCount', 5)} high-quality flashcards from the provided content.
 
-CRITICAL INPUT-ONLY CONSTRAINTS:
-- You MUST ONLY use information explicitly stated in the input notes below
-- Do NOT add any external knowledge, facts, or information not present in the input
-- Do NOT expand explanations beyond what is written in the input
-- Do NOT suggest content from your general knowledge
-- If the input lacks sufficient detail for a complete answer, create partial cards based only on what's provided
+CRITICAL QUALITY RULES:
+- NEVER make the answer just a rewording of the question
+- Questions must be clear and specific
+- Answers must provide actual information, definitions, or explanations
+- Answers should be complete sentences that stand alone
+- Each card must test understanding of a distinct concept
 
-Create {settings.get('cardCount', 20)} flashcards using ONLY the content from the input notes.
+GOOD CARD EXAMPLES:
+Front: "What is the main function of mitochondria?"
+Back: "Mitochondria produce ATP (energy) for the cell through cellular respiration."
 
-REQUIREMENTS:
-- Base all content strictly on the input notes provided below
-- Extract key concepts, facts, and relationships ONLY from the input text
-- Maintain accuracy by not adding external information
-"""
+Front: "How does photosynthesis benefit plants?"
+Back: "Photosynthesis allows plants to convert sunlight, CO2, and water into glucose for energy and oxygen as a byproduct."
+
+BAD CARDS (NEVER DO THIS):
+Front: "What is the main function of mitochondria?"
+Back: "The main function of mitochondria."
+
+Front: "What does photosynthesis do?"
+Back: "Photosynthesis does things for plants."
+
+REQUIREMENT: Each answer must explain WHY, HOW, or WHAT in detail using the source material.
+
+Generate exactly {settings.get('cardCount', 5)} cards using ONLY information from the input below."""
 
         if settings.get('useFillInTheBlank', True):
             base_prompt += """
@@ -90,7 +180,7 @@ REQUIREMENTS:
         base_prompt += f"""
 
 INPUT CONTENT TO PROCESS (use ONLY this information):
-{notes[:3000]}
+{notes}
 
 Return a JSON array where each card uses ONLY information from the input above:
 {{
@@ -130,8 +220,8 @@ REMEMBER: Use ONLY the input content above. Do not add external knowledge or exp
             
         return data
     
-    def _enhance_card_with_extracted_content(self, card_data: Dict, settings: Dict) -> Dict:
-        """Enhance a single card using only extracted content from the input document."""
+    def _enhance_card_with_extracted_content(self, card_data: Dict, settings: Dict, card_index: int = 0, total_cards: int = 1) -> Dict:
+        """Enhance a single card with smart percentage-based image and URL inclusion."""
         enhanced_card = {
             "front": card_data.get("front", ""),
             "back": card_data.get("back", ""),
@@ -153,31 +243,90 @@ REMEMBER: Use ONLY the input content above. Do not add external knowledge or exp
             # Also keep regular tags for backward compatibility
             enhanced_card["tags"] = [tag.split("::")[-1] for tag in enhanced_card["hierarchicalTags"]]
         
-        # Use extracted images from document instead of DALL-E
-        if settings.get('includeImages', True):
-            extracted_images = getattr(self, 'extracted_content', {}).get('images', [])
-            if extracted_images:
-                # Use the first available extracted image, or rotate through them
-                card_index = len(enhanced_card.get("front", "")) % len(extracted_images)
-                selected_image = extracted_images[card_index]
-                enhanced_card["imageUrl"] = selected_image['data_url']
-                enhanced_card["imagePrompt"] = selected_image.get('description', 'Extracted from document')
-            else:
-                # No extracted images available - skip image for input-only approach
-                enhanced_card["imagePrompt"] = "No images found in source document"
+        # SMART IMAGE PERCENTAGE SYSTEM
+        # User can set imagePercentage (default 30% = 30% of cards will have images)
+        image_percentage = settings.get('imagePercentage', 30)  # Default 30%
+        min_images = 2  # Minimum 2 images per deck
         
-        # Use extracted URLs from document and create dual-link system
-        if settings.get('includeVideoLinks', True):
-            extracted_urls = getattr(self, 'extracted_content', {}).get('urls', [])
-            document_links = [url for url in extracted_urls if 'youtube.com' in url or 'khanacademy.org' in url]
-            
-            enhanced_card["videoLinks"] = {
-                "documentLinks": document_links,
-                "plangenSuggestions": self._suggest_educational_content(card_data.get("front", ""))
-            }
+        # Calculate how many cards should have images
+        target_image_count = max(min_images, int(total_cards * image_percentage / 100))
+        
+        # Determine if this card should have an image
+        should_have_image = card_index < target_image_count
+        
+        if settings.get('includeImages', True) and should_have_image:
+            extracted_images = self.extracted_content.get('images', [])
+            if extracted_images:
+                # Select best image for this card (rotate through available images)
+                image_index = card_index % len(extracted_images)
+                selected_image = extracted_images[image_index]
+                enhanced_card["imageUrl"] = selected_image['data_url']
+                enhanced_card["imagePrompt"] = selected_image.get('description', f'Figure {card_index + 1}')
+                enhanced_card["hasImage"] = True
+                print(f"Card {card_index} includes image (within {image_percentage}% quota)")
+            else:
+                # Generate a placeholder or use AI image if no extracted images
+                enhanced_card["imagePrompt"] = f"Visual aid for: {card_data.get('front', '')[:50]}"
+                enhanced_card["hasImage"] = False
+        
+        # ALWAYS include URLs and references for educational value
+        extracted_urls = self.extracted_content.get('urls', [])
+        
+        # Categorize URLs from document
+        video_urls = [url for url in extracted_urls if 'youtube.com' in url or 'youtu.be' in url]
+        educational_urls = [url for url in extracted_urls if any(edu in url for edu in 
+                          ['khanacademy.org', 'coursera.org', 'edx.org', 'mit.edu', 'stanford.edu'])]
+        reference_urls = [url for url in extracted_urls if url not in video_urls + educational_urls][:3]  # Top 3 other URLs
+        
+        # ALWAYS generate educational links and video suggestions based on card content
+        topic = card_data.get("front", "").strip()
+        
+        # Generate high-quality educational resources for every card
+        enhanced_educational_links = self._generate_educational_links(topic)
+        enhanced_video_links = self._generate_video_links(topic)
+        
+        # Combine extracted URLs with generated educational resources
+        all_video_links = video_urls[:1] + enhanced_video_links[:1]  # Max 1 from each
+        all_educational_links = educational_urls[:1] + enhanced_educational_links[:1]  # Max 1 from each
+        
+        enhanced_card["references"] = {
+            "videoLinks": all_video_links[:2],  # Max 2 total video links
+            "educationalLinks": all_educational_links[:2],  # Max 2 total educational links
+            "documentReferences": reference_urls,  # Other references from document
+            "suggestedSearches": self._suggest_educational_content(topic)
+        }
         
         return enhanced_card
     
+    def _generate_educational_links(self, topic: str) -> List[str]:
+        """Generate actual educational URLs based on the topic."""
+        topic_clean = re.sub(r'[^a-zA-Z0-9\s]', '', topic).strip().replace(' ', '%20')
+        
+        # Generate real educational URLs that users can click
+        educational_links = []
+        
+        # Khan Academy search URL
+        if topic_clean:
+            educational_links.append(f"https://www.khanacademy.org/search?query={topic_clean}")
+        
+        # Coursera search URL  
+        if topic_clean:
+            educational_links.append(f"https://www.coursera.org/search?query={topic_clean}")
+            
+        return educational_links[:2]  # Return max 2 links
+
+    def _generate_video_links(self, topic: str) -> List[str]:
+        """Generate actual video URLs based on the topic."""
+        topic_clean = re.sub(r'[^a-zA-Z0-9\s]', '', topic).strip().replace(' ', '+')
+        
+        video_links = []
+        
+        # YouTube search URL for educational content
+        if topic_clean:
+            video_links.append(f"https://www.youtube.com/results?search_query={topic_clean}+tutorial")
+            
+        return video_links[:1]  # Return max 1 video link
+
     def _suggest_educational_content(self, topic: str) -> List[str]:
         """Suggest educational content search terms based on the topic from input."""
         # Create search suggestions based only on terms found in the input

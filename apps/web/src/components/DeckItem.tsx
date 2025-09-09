@@ -72,12 +72,25 @@ export default function DeckItem({
       </div>
       
       {deck.showPreview && deck.cardsPreview && (
-        <div className="mt-6 pt-6 border-t border-gray-200">
-          <EnhancedCardPreview
-            cards={deck.cardsPreview}
-            totalCardCount={deck.cardCount}
-            darkTheme={false}
-          />
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-7xl max-h-[90vh] w-full overflow-hidden">
+            <div className="p-4 border-b flex justify-between items-center">
+              <h2 className="text-xl font-bold">{deck.title} - Preview</h2>
+              <button
+                onClick={() => onTogglePreview(deck.id)}
+                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+              >
+                Close Preview
+              </button>
+            </div>
+            <div className="overflow-auto max-h-[calc(90vh-80px)]">
+              <EnhancedCardPreview
+                cards={deck.cardsPreview}
+                totalCardCount={deck.cardCount}
+                deckTitle={deck.title}
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>
