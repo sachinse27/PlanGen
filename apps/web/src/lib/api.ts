@@ -8,7 +8,7 @@ export const deckApi = {
     notes: string,
     settings?: DeckGenerationSettings
   ): Promise<CreateDeckResponse> => {
-    const response = await fetch(`${API_BASE}/uploads/text-to-deck`, {
+    const response = await fetch(`${API_BASE}/api/upload/text-to-deck`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workspace_id: workspaceId, title, notes, settings })
@@ -35,7 +35,7 @@ export const deckApi = {
       formData.append('settings', JSON.stringify(settings));
     }
 
-    const response = await fetch(`${API_BASE}/uploads/file-to-deck`, {
+    const response = await fetch(`${API_BASE}/api/upload/file-to-deck`, {
       method: 'POST',
       body: formData
     });
