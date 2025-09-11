@@ -301,8 +301,7 @@ CRITICAL: Use ONLY information from the content above. Every card must use cloze
         data_url = image_info.get('data_url', '')
         
         # Skip very small images (likely icons or decorative)
-        # Temporarily lowered for testing - change back to 8000 for production
-        if len(data_url) < 1000:  # Less than ~750B base64 (for testing only)
+        if len(data_url) < 8000:  # Less than ~6KB base64
             return False
         
         # Skip very large images that might be full page scans
