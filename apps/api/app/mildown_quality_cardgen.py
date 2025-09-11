@@ -278,7 +278,10 @@ CRITICAL: Use ONLY information from the content above. Every card must use cloze
             best_image = self._select_best_image(quality_images, combined_text, card_index)
             
             if best_image:
-                image_data["imageUrl"] = best_image['data_url']
+                # Enhance image for better readability
+                enhanced_image_url = self._enhance_image_for_readability(best_image['data_url'])
+                
+                image_data["imageUrl"] = enhanced_image_url
                 image_data["imageDescription"] = best_image.get('description', f'Relevant figure from document')
                 image_data["hasImage"] = True
             else:
@@ -290,15 +293,20 @@ CRITICAL: Use ONLY information from the content above. Every card must use cloze
         return image_data
     
     def _is_quality_image(self, image_info: Dict) -> bool:
-        """Check if image meets quality standards with improved detection."""
+        """Check if image meets quality standards with enhanced detection for readability."""
+        import base64
+        from PIL import Image
+        import io
+        
         data_url = image_info.get('data_url', '')
         
-        # Skip very small images (likely low quality or decorative)
-        if len(data_url) < 15000:  # Less than ~11KB base64 (more restrictive)
+        # Skip very small images (likely icons or decorative)
+        # Temporarily lowered for testing - change back to 8000 for production
+        if len(data_url) < 1000:  # Less than ~750B base64 (for testing only)
             return False
         
         # Skip very large images that might be full page scans
-        if len(data_url) > 2000000:  # More than ~1.5MB base64
+        if len(data_url) > 3000000:  # More than ~2.2MB base64 (increased for high-res diagrams)
             return False
             
         # Skip if image description suggests it's decorative or non-educational
@@ -315,17 +323,60 @@ CRITICAL: Use ONLY information from the content above. Every card must use cloze
         educational_keywords = [
             'diagram', 'chart', 'graph', 'figure', 'illustration', 'table',
             'structure', 'anatomy', 'model', 'process', 'cycle', 'flow',
-            'comparison', 'example', 'data', 'result', 'analysis'
+            'comparison', 'example', 'data', 'result', 'analysis', 'formula',
+            'equation', 'circuit', 'pathway', 'mechanism', 'timeline'
         ]
         has_educational_content = any(keyword in description for keyword in educational_keywords)
         
-        # If description suggests educational content, it's likely a quality image
+        # Try to analyze actual image properties for quality assessment
+        try:
+            # Extract base64 data from data URL
+            if 'base64,' in data_url:
+                base64_data = data_url.split('base64,')[1]
+                image_data = base64.b64decode(base64_data)
+                
+                # Open image with PIL
+                image = Image.open(io.BytesIO(image_data))
+                width, height = image.size
+                
+                # Quality criteria based on dimensions and content
+                min_dimension = min(width, height)
+                max_dimension = max(width, height)
+                aspect_ratio = max_dimension / min_dimension if min_dimension > 0 else 1
+                
+                # Skip very small images (likely not readable)
+                if min_dimension < 100:
+                    return False
+                
+                # Skip extremely wide/tall images (likely page margins or decorative)
+                if aspect_ratio > 10:
+                    return False
+                
+                # Prefer medium to large images that are likely to contain readable text
+                if has_educational_content:
+                    return True  # Always include educational content regardless of size
+                
+                # For images without clear descriptions, use improved heuristics
+                # Favor images that are large enough to contain readable text
+                if min_dimension >= 200 and len(data_url) >= 15000:
+                    return True
+                
+                # Include smaller images if they're reasonably sized and not too compressed
+                if min_dimension >= 150 and len(data_url) >= 12000:
+                    return True
+                    
+        except Exception as e:
+            # If image analysis fails, fall back to size-based heuristics
+            print(f"Image analysis failed: {e}")
+            pass
+        
+        # If description suggests educational content, include it
         if has_educational_content:
             return True
             
-        # For images without clear descriptions, use size-based heuristics
-        # Medium-sized images are more likely to be diagrams/figures than tiny icons or huge page scans
-        return 25000 <= len(data_url) <= 500000  # Between ~18KB and ~375KB
+        # Fallback: more lenient size-based filtering
+        # Accept a wider range of sizes to capture more quality images
+        return 12000 <= len(data_url) <= 1500000  # Between ~9KB and ~1.1MB
     
     def _should_have_image(self, text: str) -> bool:
         """Determine if a card should have an image based on content."""
@@ -357,24 +408,41 @@ CRITICAL: Use ONLY information from the content above. Every card must use cloze
         return any(keyword in text for keyword in visual_keywords)
     
     def _select_best_image(self, quality_images: List[Dict], text: str, card_index: int) -> Dict:
-        """Select the most relevant image from quality images."""
+        """Select the most relevant image from quality images with smart subject filtering."""
         if not quality_images:
             return None
         
-        # Try to match image description with card content
+        # Detect subject area from card text
+        subject_area = self._detect_subject_area(text)
+        
+        # Filter images by subject relevance first
+        subject_relevant_images = self._filter_images_by_subject(quality_images, subject_area, text)
+        
+        # If no subject-relevant images found, be more restrictive about showing images
+        if not subject_relevant_images:
+            # Only show images if there's strong content match or explicit visual keywords
+            if not self._has_strong_visual_content(text):
+                return None
+            # Fall back to general educational images only
+            subject_relevant_images = [img for img in quality_images 
+                                     if self._is_general_educational_image(img)]
+        
+        # If still no relevant images, don't show an image
+        if not subject_relevant_images:
+            return None
+        
+        # Try to match image description with card content from relevant images
         best_image = None
         best_score = 0
-        
-        # Extract key terms from card text for matching
         text_lower = text.lower()
         
-        for image in quality_images:
+        for image in subject_relevant_images:
             description = image.get('description', '').lower()
             score = 0
             
             # Score based on keyword matching
             common_words = set(text_lower.split()) & set(description.split())
-            score += len(common_words) * 2  # Bonus for matching words
+            score += len(common_words) * 3  # Increased weight for direct matches
             
             # Bonus for educational keywords in image description
             educational_keywords = [
@@ -383,15 +451,291 @@ CRITICAL: Use ONLY information from the content above. Every card must use cloze
             ]
             score += sum(1 for keyword in educational_keywords if keyword in description)
             
+            # Bonus for subject-specific keywords
+            if subject_area == 'biology':
+                bio_keywords = ['cell', 'organ', 'tissue', 'anatomy', 'physiology', 'organism', 'system']
+                score += sum(2 for keyword in bio_keywords if keyword in description) * 2
+            elif subject_area == 'chemistry':
+                chem_keywords = ['molecule', 'compound', 'reaction', 'element', 'bond', 'formula']
+                score += sum(2 for keyword in chem_keywords if keyword in description) * 2
+            elif subject_area == 'physics':
+                physics_keywords = ['force', 'energy', 'wave', 'field', 'particle', 'motion']
+                score += sum(2 for keyword in physics_keywords if keyword in description) * 2
+            
             if score > best_score:
                 best_score = score
                 best_image = image
         
-        # If no good match found, use rotation among quality images
-        if best_score == 0:
-            return quality_images[card_index % len(quality_images)]
+        # Only return image if there's a meaningful match
+        if best_score >= 2:  # Require minimum relevance score
+            # Final AI-powered relevance check before returning image
+            if self._ai_evaluate_image_relevance(best_image, text):
+                return best_image
+            else:
+                print(f"🤖 AI evaluation rejected image for card: {text[:50]}...")
+                return None
         
-        return best_image
+        return None
+    
+    def _detect_subject_area(self, text: str) -> str:
+        """Detect the subject area from card text for better image filtering."""
+        text_lower = text.lower()
+        
+        # Biology keywords
+        biology_keywords = [
+            'cell', 'organ', 'tissue', 'anatomy', 'physiology', 'organism', 'dna', 'rna',
+            'protein', 'enzyme', 'mitochondria', 'nucleus', 'membrane', 'gene', 'chromosome',
+            'nervous', 'brain', 'heart', 'lung', 'kidney', 'liver', 'muscle', 'bone',
+            'hormone', 'neuron', 'synapse', 'homeostasis', 'metabolism', 'respiration',
+            'photosynthesis', 'evolution', 'species', 'ecosystem', 'bacteria', 'virus'
+        ]
+        
+        # Chemistry keywords  
+        chemistry_keywords = [
+            'molecule', 'compound', 'reaction', 'element', 'bond', 'formula', 'atom',
+            'electron', 'proton', 'neutron', 'periodic', 'table', 'chemical', 'solution',
+            'acid', 'base', 'ph', 'oxidation', 'reduction', 'catalyst', 'polymer',
+            'organic', 'inorganic', 'ionic', 'covalent', 'molecular', 'mole', 'molarity'
+        ]
+        
+        # Physics keywords
+        physics_keywords = [
+            'force', 'energy', 'wave', 'field', 'particle', 'motion', 'velocity', 'acceleration',
+            'momentum', 'gravity', 'electromagnetic', 'quantum', 'photon', 'electron', 'mass',
+            'charge', 'current', 'voltage', 'resistance', 'magnetic', 'electric', 'nuclear',
+            'thermodynamics', 'entropy', 'frequency', 'wavelength', 'interference', 'diffraction'
+        ]
+        
+        # Count matches for each subject
+        bio_count = sum(1 for keyword in biology_keywords if keyword in text_lower)
+        chem_count = sum(1 for keyword in chemistry_keywords if keyword in text_lower)  
+        physics_count = sum(1 for keyword in physics_keywords if keyword in text_lower)
+        
+        # Return subject with highest count
+        if bio_count >= chem_count and bio_count >= physics_count and bio_count > 0:
+            return 'biology'
+        elif chem_count >= physics_count and chem_count > 0:
+            return 'chemistry'
+        elif physics_count > 0:
+            return 'physics'
+        else:
+            return 'general'
+    
+    def _filter_images_by_subject(self, images: List[Dict], subject_area: str, text: str) -> List[Dict]:
+        """Filter images to only include those relevant to the detected subject area with strict cross-subject blocking."""
+        if subject_area == 'general':
+            return images
+            
+        relevant_images = []
+        text_lower = text.lower()
+        
+        # Define strict exclusion patterns for cross-contamination
+        chemistry_exclusions = [
+            'periodic', 'table', 'element', 'alkali', 'halogen', 'noble', 'gas',
+            'transition', 'metal', 'atomic', 'number', 'chemical', 'symbol',
+            'compound', 'molecule', 'formula', 'equation', 'reaction'
+        ]
+        
+        biology_exclusions = [
+            'periodic', 'table', 'element', 'compound', 'molecule', 'formula',
+            'equation', 'reaction', 'alkali', 'halogen', 'transition'
+        ]
+        
+        physics_exclusions = [
+            'periodic', 'table', 'element', 'anatomy', 'organ', 'tissue',
+            'brain', 'heart', 'lung', 'muscle'
+        ]
+        
+        for image in images:
+            description = image.get('description', '').lower()
+            
+            # First check for exclusions based on subject area
+            if subject_area == 'biology':
+                # STRICT: Exclude any chemistry/physics content
+                if any(excl in description for excl in biology_exclusions):
+                    print(f"🚫 Excluding chemistry/physics image for biology card: {description[:50]}...")
+                    continue
+                    
+                # Then check for positive biology matches
+                bio_image_keywords = [
+                    'anatomy', 'cell', 'organ', 'tissue', 'organism', 'system', 'body',
+                    'brain', 'heart', 'lung', 'muscle', 'bone', 'nerve', 'blood',
+                    'neuron', 'cortex', 'lobe', 'hemisphere', 'neural', 'nervous'
+                ]
+                if any(keyword in description for keyword in bio_image_keywords):
+                    relevant_images.append(image)
+                    print(f"✅ Including biology image: {description[:50]}...")
+                    
+            elif subject_area == 'chemistry':
+                # STRICT: Exclude any biology/physics content  
+                if any(excl in description for excl in chemistry_exclusions):
+                    print(f"🚫 Excluding biology/physics image for chemistry card: {description[:50]}...")
+                    continue
+                    
+                # Then check for positive chemistry matches
+                chem_image_keywords = [
+                    'molecule', 'compound', 'reaction', 'formula', 'structure', 'bond',
+                    'periodic', 'table', 'element', 'chemical', 'equation', 'atom'
+                ]
+                if any(keyword in description for keyword in chem_image_keywords):
+                    relevant_images.append(image)
+                    print(f"✅ Including chemistry image: {description[:50]}...")
+                    
+            elif subject_area == 'physics':
+                # STRICT: Exclude any biology/chemistry content
+                if any(excl in description for excl in physics_exclusions):
+                    print(f"🚫 Excluding biology/chemistry image for physics card: {description[:50]}...")
+                    continue
+                    
+                # Then check for positive physics matches
+                physics_image_keywords = [
+                    'force', 'energy', 'wave', 'field', 'particle', 'circuit', 'magnetic',
+                    'electric', 'motion', 'diagram', 'graph', 'oscillation', 'spectrum'
+                ]
+                if any(keyword in description for keyword in physics_image_keywords):
+                    relevant_images.append(image)
+                    print(f"✅ Including physics image: {description[:50]}...")
+        
+        print(f"📊 Subject filtering results: {len(relevant_images)}/{len(images)} images passed {subject_area} filter")
+        return relevant_images
+    
+    def _has_strong_visual_content(self, text: str) -> bool:
+        """Check if text explicitly mentions visual elements that would benefit from images."""
+        strong_visual_keywords = [
+            'diagram', 'figure', 'chart', 'graph', 'illustration', 'image', 'picture',
+            'drawing', 'sketch', 'model', 'representation', 'structure', 'anatomy',
+            'flowchart', 'timeline', 'process', 'cycle', 'pathway', 'shown', 'depicted'
+        ]
+        text_lower = text.lower()
+        return any(keyword in text_lower for keyword in strong_visual_keywords)
+    
+    def _is_general_educational_image(self, image: Dict) -> bool:
+        """Check if an image is generally educational (not subject-specific)."""
+        description = image.get('description', '').lower()
+        general_educational_keywords = [
+            'diagram', 'chart', 'figure', 'illustration', 'model', 'process',
+            'cycle', 'timeline', 'flowchart', 'comparison', 'overview'
+        ]
+        return any(keyword in description for keyword in general_educational_keywords)
+    
+    def _enhance_image_for_readability(self, data_url: str) -> str:
+        """Enhance image quality and size for better readability in flashcards."""
+        import base64
+        from PIL import Image, ImageEnhance, ImageFilter
+        import io
+        
+        try:
+            # Extract base64 data from data URL
+            if 'base64,' not in data_url:
+                return data_url  # Return original if not base64
+                
+            header, base64_data = data_url.split('base64,')
+            image_data = base64.b64decode(base64_data)
+            
+            # Open image with PIL
+            image = Image.open(io.BytesIO(image_data))
+            
+            # Convert to RGB if necessary (for processing)
+            if image.mode != 'RGB':
+                image = image.convert('RGB')
+            
+            # Get current dimensions
+            width, height = image.size
+            min_dimension = min(width, height)
+            max_dimension = max(width, height)
+            
+            # UPSCALE small images to improve text readability
+            if min_dimension < 400:  # If smallest side is less than 400px
+                # Calculate scale factor to make smallest side at least 500px
+                scale_factor = 500 / min_dimension
+                new_width = int(width * scale_factor)
+                new_height = int(height * scale_factor)
+                
+                # Use LANCZOS resampling for better quality upscaling
+                image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
+                print(f"Upscaled image from {width}x{height} to {new_width}x{new_height}")
+            
+            # ENSURE maximum dimension doesn't exceed 1200px to keep file size reasonable
+            elif max_dimension > 1200:
+                scale_factor = 1200 / max_dimension
+                new_width = int(width * scale_factor)
+                new_height = int(height * scale_factor)
+                image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
+                print(f"Downscaled image from {width}x{height} to {new_width}x{new_height}")
+            
+            # ENHANCE image quality for better text readability
+            # Increase sharpness to make text more crisp
+            enhancer = ImageEnhance.Sharpness(image)
+            image = enhancer.enhance(1.3)  # 30% more sharp
+            
+            # Slightly increase contrast to make text stand out more
+            enhancer = ImageEnhance.Contrast(image)
+            image = enhancer.enhance(1.1)  # 10% more contrast
+            
+            # Convert back to bytes with higher quality
+            output_buffer = io.BytesIO()
+            
+            # Use higher quality JPEG compression (95% quality instead of default 75%)
+            image.save(output_buffer, format='JPEG', quality=95, optimize=True)
+            
+            # Convert back to base64 data URL
+            enhanced_data = base64.b64encode(output_buffer.getvalue()).decode('utf-8')
+            enhanced_data_url = f"data:image/jpeg;base64,{enhanced_data}"
+            
+            print(f"Enhanced image: {len(data_url)} -> {len(enhanced_data_url)} bytes")
+            return enhanced_data_url
+            
+        except Exception as e:
+            print(f"Image enhancement failed: {e}")
+            return data_url  # Return original image if enhancement fails
+    
+    def _ai_evaluate_image_relevance(self, image: Dict, card_text: str) -> bool:
+        """Use AI to evaluate whether an image is relevant to the flashcard content."""
+        try:
+            # Extract key information
+            image_description = image.get('description', 'No description available')
+            card_front = card_text[:200]  # Limit to first 200 chars to avoid token limits
+            
+            # Create evaluation prompt
+            evaluation_prompt = f"""
+You are an expert educational content reviewer. Your task is to determine if an image is RELEVANT and HELPFUL for a specific flashcard.
+
+FLASHCARD CONTENT:
+{card_front}
+
+IMAGE DESCRIPTION:
+{image_description}
+
+EVALUATION CRITERIA:
+- The image should directly relate to the flashcard topic
+- The image should help students understand or remember the concept
+- Cross-subject images are NOT relevant (e.g., chemistry diagrams for biology cards)
+- Generic or unrelated images should be rejected
+
+EXAMPLES:
+✅ RELEVANT: "Biology card about heart anatomy" + "Diagram of human heart chambers"
+✅ RELEVANT: "Physics card about wave properties" + "Wave interference pattern diagram"
+❌ NOT RELEVANT: "Biology card about neurons" + "Periodic table of elements"
+❌ NOT RELEVANT: "Chemistry card about molecules" + "Diagram of human digestive system"
+
+Please respond with ONLY one word: "RELEVANT" or "NOT_RELEVANT"
+"""
+            
+            # Use small/fast model for quick evaluation
+            result = self.llm.call(evaluation_prompt, mode="small")
+            response = result.text.strip().upper()
+            
+            # Parse response
+            is_relevant = "RELEVANT" in response and "NOT_RELEVANT" not in response
+            
+            print(f"🤖 AI Image Evaluation: {image_description[:50]}... -> {'RELEVANT' if is_relevant else 'NOT_RELEVANT'}")
+            
+            return is_relevant
+            
+        except Exception as e:
+            print(f"🤖 AI evaluation failed: {e}, defaulting to ACCEPT")
+            # If AI evaluation fails, default to accepting the image (fallback to existing logic)
+            return True
     
     def _generate_educational_references(self, question: str) -> Dict:
         """Generate educational references like Mildown's Khan Academy links."""
