@@ -75,5 +75,91 @@ export const deckApi = {
     }
     
     return response.blob();
+  },
+
+  getAllCards: async (deckId: string) => {
+    const response = await fetch(`${API_BASE}/api/upload/deck/${deckId}/cards`);
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch all cards');
+    }
+    
+    return response.json();
+  },
+
+  createFromMultipleSources: async (
+    workspaceId: string,
+    title: string,
+    sources: {
+      files: File[];
+      urls: string[];
+      textInputs: { title: string; content: string }[];
+    },
+    settings?: DeckGenerationSettings
+  ): Promise<CreateDeckResponse & {
+    summary: any;
+    study_order: any;
+    sources_processed: any;
+  }> => {
+    const formData = new FormData();
+    formData.append('workspace_id', workspaceId);
+    formData.append('title', title);
+
+    // Add files
+    sources.files.forEach(file => {
+      formData.append('files', file);
+    });
+
+    // Add URLs as comma-separated string
+    if (sources.urls.length > 0) {
+      formData.append('urls', sources.urls.join(','));
+    }
+
+    // Add text inputs as JSON
+    if (sources.textInputs.length > 0) {
+      formData.append('text_inputs', JSON.stringify(sources.textInputs));
+    }
+
+    // Add settings
+    if (settings) {
+      formData.append('settings', JSON.stringify(settings));
+    }
+
+    const response = await fetch(`${API_BASE}/api/upload/multi-source-deck`, {
+      method: 'POST',
+      body: formData
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.detail || 'Failed to create deck from multiple sources');
+    }
+
+    return response.json();
+  },
+
+  verifyMCATRelevance: async (
+    content: string,
+    sourceName: string = 'Unknown'
+  ): Promise<{
+    is_relevant: boolean;
+    confidence: number;
+    detected_subject: string;
+    recommendation: string;
+  }> => {
+    const formData = new FormData();
+    formData.append('content', content);
+    formData.append('source_name', sourceName);
+
+    const response = await fetch(`${API_BASE}/api/upload/verify-mcat-relevance`, {
+      method: 'POST',
+      body: formData
+    });
+
+    if (!response.ok) {
+      throw new Error('Failed to verify MCAT relevance');
+    }
+
+    return response.json();
   }
 };
