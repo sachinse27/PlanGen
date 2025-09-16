@@ -1,6 +1,8 @@
 from fastapi import APIRouter, File, UploadFile, Form, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from typing import List, Optional
+import json
 from ..db import get_db
 from ..models import Deck
 from ..enhanced_cardgen import EnhancedCardGenerator
@@ -10,6 +12,7 @@ from ..parsers import extract_content_with_metadata
 from ..usage_tracker import log_usage, uploads_this_month
 from ..complexity_analyzer import complexity_analyzer
 from ..multi_source_processor import MultiSourceProcessor
+from ..streaming_processor import streaming_processor
 
 router = APIRouter(prefix="/api/upload", tags=["uploads"])
 
@@ -379,3 +382,195 @@ async def verify_mcat_relevance(
             else "This content does not appear to be MCAT-relevant. Please provide materials related to MCAT subjects."
         )
     }
+
+@router.post("/stream-file-to-deck")
+async def stream_file_to_deck(
+    workspace_id: str = Form(...),
+    title: str = Form(...),
+    file: UploadFile = File(...),
+    settings: str = Form(None),
+    db: Session = Depends(get_db)
+):
+    """
+    Start streaming file processing and return session_id for real-time tracking.
+    Use WebSocket endpoint /ws/progress/{session_id} for live updates.
+    """
+    if uploads_this_month(db, workspace_id) >= FREE_UPLOADS_PER_MONTH:
+        raise HTTPException(status_code=402, detail="Free plan limit reached. Please upgrade.")
+
+    # Parse settings from JSON string or use defaults
+    if settings:
+        try:
+            settings = json.loads(settings)
+        except:
+            settings = None
+
+    if not settings:
+        settings = {
+            'includeImages': True,
+            'includeVideoLinks': True,
+            'useHierarchicalTags': True,
+            'useFillInTheBlank': True,
+            'subject': 'General',
+            'difficultyLevel': 'intermediate',
+            'cardCount': 15
+        }
+
+    # Read file data
+    file_data = await file.read()
+    file_size = len(file_data)
+
+    # Create streaming session
+    session_id = streaming_processor.create_session(
+        filename=file.filename,
+        file_size=file_size,
+        settings=settings,
+        workspace_id=workspace_id,
+        title=title
+    )
+
+    # Start background processing (fire and forget)
+    import asyncio
+    asyncio.create_task(_process_file_background(session_id, file_data, db))
+
+    return {
+        "session_id": session_id,
+        "message": "Processing started. Connect to /ws/progress/{session_id} for live updates.",
+        "websocket_url": f"/ws/progress/{session_id}",
+        "rest_api_url": f"/api/progress/{session_id}",
+        "estimated_completion_minutes": _estimate_processing_time(file_size, settings.get('cardCount', 15))
+    }
+
+@router.get("/stream-progress/{session_id}")
+async def get_streaming_progress(session_id: str):
+    """Get current progress of a streaming session (REST API fallback)."""
+    session = streaming_processor.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    return {
+        "session_id": session_id,
+        "status": session.status,
+        "current_stage": session.current_stage,
+        "cards_generated": session.cards_generated,
+        "total_cards_estimate": session.total_cards_estimate,
+        "progress_percent": _calculate_progress_percent(session),
+        "error_message": session.error_message,
+        "started_at": session.started_at.isoformat(),
+        "filename": session.filename
+    }
+
+@router.get("/stream-result/{session_id}")
+async def get_streaming_result(session_id: str, db: Session = Depends(get_db)):
+    """Get final result of a completed streaming session."""
+    session = streaming_processor.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    if session.status != "completed":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Session not completed. Current status: {session.status}"
+        )
+
+    # Find the deck in database
+    deck = db.query(Deck).filter(
+        Deck.workspace_id == session.workspace_id,
+        Deck.title == session.title
+    ).order_by(Deck.created_at.desc()).first()
+
+    if not deck:
+        raise HTTPException(status_code=404, detail="Completed deck not found in database")
+
+    # Load cards from APKG
+    cards = load_cards_from_apkg(deck.apkg_key)
+
+    # Clean up session
+    streaming_processor.cleanup_session(session_id)
+
+    return {
+        "deck_id": deck.id,
+        "title": deck.title,
+        "card_count": deck.card_count,
+        "cards_preview": cards[:8] if len(cards) > 8 else cards,
+        "processing_completed_at": session.started_at.isoformat(),
+        "total_processing_time_seconds": (
+            session.started_at - session.started_at
+        ).total_seconds() if session.status == "completed" else None
+    }
+
+async def _process_file_background(session_id: str, file_data: bytes, db: Session):
+    """Background task to process file with streaming updates."""
+    try:
+        session = streaming_processor.get_session(session_id)
+        if not session:
+            return
+
+        all_cards = []
+
+        # Stream process the file
+        async for update in streaming_processor.process_file_streaming(session_id, file_data):
+            if update.get("stage") == "completed":
+                # Save final deck to database
+                deck = Deck(
+                    workspace_id=session.workspace_id,
+                    title=session.title,
+                    card_count=update["total_cards"],
+                    apkg_key=update["apkg_path"]
+                )
+                db.add(deck)
+                db.commit()
+                db.refresh(deck)
+
+                # Log usage
+                log_usage(db, session.workspace_id, 'deck_created', 1)
+                log_usage(db, session.workspace_id, 'cards_generated', update["total_cards"])
+
+                break
+            elif update.get("error"):
+                print(f"Streaming processing error for session {session_id}: {update['error']}")
+                break
+
+    except Exception as e:
+        print(f"Background processing error for session {session_id}: {str(e)}")
+        session = streaming_processor.get_session(session_id)
+        if session:
+            session.status = "error"
+            session.error_message = f"Processing error: {str(e)}"
+
+def _estimate_processing_time(file_size_bytes: int, card_count: int) -> float:
+    """Estimate processing time in minutes based on file size and card count."""
+    file_size_mb = file_size_bytes / (1024 * 1024)
+
+    # Base time estimation
+    base_minutes = 2.0  # Minimum processing time
+
+    # Time based on file size
+    size_minutes = file_size_mb * 0.5  # ~30 seconds per MB
+
+    # Time based on card count
+    card_minutes = card_count * 0.2  # ~12 seconds per card
+
+    total_minutes = base_minutes + size_minutes + card_minutes
+
+    # Cap at reasonable maximum
+    return min(total_minutes, 15.0)
+
+def _calculate_progress_percent(session) -> float:
+    """Calculate progress percentage based on session status."""
+    status_progress = {
+        "queued": 0,
+        "processing": 25,
+        "streaming_cards": 75,
+        "completed": 100,
+        "error": 0
+    }
+
+    base_progress = status_progress.get(session.status, 0)
+
+    # Add progress based on cards generated
+    if session.total_cards_estimate > 0:
+        card_progress = (session.cards_generated / session.total_cards_estimate) * 50
+        return min(base_progress + card_progress, 100)
+
+    return base_progress

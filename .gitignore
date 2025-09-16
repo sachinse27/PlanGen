@@ -2,3 +2,43 @@ apps/web/node_modules/
 apps/web/.next/
 **/*.pyc
 **/__pycache__/
+
+# Environment files - NEVER commit these (they contain API keys)
+.env
+.env.local
+.env.development
+.env.staging
+.env.production
+.env.test
+*/.env
+*/.env.local
+*/.env.development
+*/.env.staging
+*/.env.production
+*/.env.test
+
+# Virtual environments
+.venv/
+venv/
+*/.venv/
+*/venv/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Test files
+*.pdf
+*.apkg
+test_*.txt
+test_*.py
+
+# Temporary files
+*.tmp
+*.log

@@ -176,20 +176,44 @@ class MultiSourceProcessor:
             return None
     
     def process_pdf_file(self, file_content: bytes, filename: str) -> Optional[Dict]:
-        """Process PDF file content"""
+        """Process PDF file content with memory optimization for large files"""
         try:
-            pdf_reader = PyPDF2.PdfReader(BytesIO(file_content))
-            text = ""
-            for page_num in range(len(pdf_reader.pages)):
-                page = pdf_reader.pages[page_num]
-                text += page.extract_text()
-            
-            return {
-                'filename': filename,
-                'content': text,
-                'type': 'pdf',
-                'page_count': len(pdf_reader.pages)
-            }
+            file_size_mb = len(file_content) / (1024 * 1024)
+
+            # Use memory-mapped processing for large files (>10MB)
+            if file_size_mb > 10:
+                print(f"📄 Large PDF detected ({file_size_mb:.1f}MB), using memory-mapped processing...")
+                from .memory_mapped_pdf import MemoryMappedPDFProcessor
+
+                processor = MemoryMappedPDFProcessor()
+                text = processor.extract_text_streaming(file_content, method="auto")
+                metadata = processor.get_pdf_metadata(file_content)
+
+                return {
+                    'filename': filename,
+                    'content': text,
+                    'type': 'pdf',
+                    'page_count': metadata.get('page_count', 0),
+                    'file_size_mb': file_size_mb,
+                    'processing_method': 'memory_mapped'
+                }
+            else:
+                # Use standard PyPDF2 for smaller files
+                pdf_reader = PyPDF2.PdfReader(BytesIO(file_content))
+                text = ""
+                for page_num in range(len(pdf_reader.pages)):
+                    page = pdf_reader.pages[page_num]
+                    text += page.extract_text()
+
+                return {
+                    'filename': filename,
+                    'content': text,
+                    'type': 'pdf',
+                    'page_count': len(pdf_reader.pages),
+                    'file_size_mb': file_size_mb,
+                    'processing_method': 'standard'
+                }
+
         except Exception as e:
             print(f"Error processing PDF {filename}: {e}")
             return None

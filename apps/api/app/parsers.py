@@ -7,13 +7,24 @@ from docx import Document
 import pandas as pd
 from PIL import Image
 import base64
+from .memory_mapped_pdf import MemoryMappedPDFProcessor
 
 def extract_text_from_pdf(data: bytes) -> str:
-    text = []
-    with pdfplumber.open(io.BytesIO(data)) as pdf:
-        for page in pdf.pages:
-            text.append(page.extract_text() or "")
-    return "\n\n".join(text)
+    """Extract text from PDF with automatic memory optimization for large files."""
+    file_size_mb = len(data) / (1024 * 1024)
+
+    # Use memory-mapped processing for large files (>10MB)
+    if file_size_mb > 10:
+        print(f"📄 Large PDF detected ({file_size_mb:.1f}MB), using memory-mapped processing...")
+        processor = MemoryMappedPDFProcessor()
+        return processor.extract_text_streaming(data, method="auto")
+    else:
+        # Use standard approach for smaller files
+        text = []
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            for page in pdf.pages:
+                text.append(page.extract_text() or "")
+        return "\n\n".join(text)
 
 def extract_text_from_docx(data: bytes) -> str:
     f = io.BytesIO(data)
@@ -48,36 +59,45 @@ def extract_urls_from_text(text: str) -> List[str]:
     return list(set(valid_urls))  # Remove duplicates
 
 def extract_images_from_pdf(data: bytes) -> List[Dict[str, str]]:
-    """Extract images from PDF and return as base64 data URLs."""
-    images = []
-    try:
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
-            for page_num, page in enumerate(pdf.pages):
-                if hasattr(page, 'images'):
-                    for img_idx, img in enumerate(page.images):
-                        try:
-                            # Get the image object
-                            bbox = (img['x0'], img['top'], img['x1'], img['bottom'])
-                            cropped = page.within_bbox(bbox).to_image()
-                            
-                            # Convert to base64
-                            img_buffer = io.BytesIO()
-                            cropped.save(img_buffer, format='PNG')
-                            img_data = base64.b64encode(img_buffer.getvalue()).decode()
-                            
-                            images.append({
-                                'data_url': f"data:image/png;base64,{img_data}",
-                                'page': page_num + 1,
-                                'index': img_idx + 1,
-                                'description': f"Image {img_idx + 1} from page {page_num + 1}"
-                            })
-                        except Exception as e:
-                            print(f"Error extracting image {img_idx} from page {page_num}: {e}")
-                            continue
-    except Exception as e:
-        print(f"Error extracting images from PDF: {e}")
-    
-    return images
+    """Extract images from PDF with automatic memory optimization for large files."""
+    file_size_mb = len(data) / (1024 * 1024)
+
+    # Use memory-mapped processing for large files (>10MB)
+    if file_size_mb > 10:
+        print(f"🖼️ Large PDF detected ({file_size_mb:.1f}MB), using memory-mapped image extraction...")
+        processor = MemoryMappedPDFProcessor()
+        return processor.extract_images_streaming(data)
+    else:
+        # Use standard approach for smaller files
+        images = []
+        try:
+            with pdfplumber.open(io.BytesIO(data)) as pdf:
+                for page_num, page in enumerate(pdf.pages):
+                    if hasattr(page, 'images'):
+                        for img_idx, img in enumerate(page.images):
+                            try:
+                                # Get the image object
+                                bbox = (img['x0'], img['top'], img['x1'], img['bottom'])
+                                cropped = page.within_bbox(bbox).to_image()
+
+                                # Convert to base64
+                                img_buffer = io.BytesIO()
+                                cropped.save(img_buffer, format='PNG')
+                                img_data = base64.b64encode(img_buffer.getvalue()).decode()
+
+                                images.append({
+                                    'data_url': f"data:image/png;base64,{img_data}",
+                                    'page': page_num + 1,
+                                    'index': img_idx + 1,
+                                    'description': f"Image {img_idx + 1} from page {page_num + 1}"
+                                })
+                            except Exception as e:
+                                print(f"Error extracting image {img_idx} from page {page_num}: {e}")
+                                continue
+        except Exception as e:
+            print(f"Error extracting images from PDF: {e}")
+
+        return images
 
 def extract_images_from_docx(data: bytes) -> List[Dict[str, str]]:
     """Extract images from DOCX document."""

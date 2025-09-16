@@ -13,13 +13,24 @@ class DocumentChunker:
         self.overlap_chars = overlap_chars  
         self.min_chunk_chars = min_chunk_chars
     
-    def chunk_document(self, text: str, preserve_structure: bool = True) -> List[Dict]:
+    def chunk_document(self, text: str, chunk_size: int = None, overlap: int = None, preserve_structure: bool = True) -> List[Dict]:
         """
         Split document into intelligent chunks that respect content structure.
-        
+
+        Args:
+            text: The document text to chunk
+            chunk_size: Override default max chunk size
+            overlap: Override default overlap size
+            preserve_structure: Whether to preserve document structure
+
         Returns:
             List of chunk dicts with 'text', 'start_char', 'end_char', 'section_type'
         """
+        # Use overrides if provided
+        if chunk_size:
+            self.max_chunk_chars = chunk_size
+        if overlap:
+            self.overlap_chars = overlap
         if len(text) <= self.max_chunk_chars:
             return [self._create_chunk(text, 0, len(text), "single")]
         
