@@ -29,12 +29,27 @@ export default function Dashboard() {
           <div className="flex items-center text-3xl font-bold text-blue-600">
             📚 <span className="ml-2">PlanGen</span>
           </div>
-          <Link 
-            href="/generate"
-            className="bg-gradient-to-r from-blue-600 to-blue-800 text-white px-6 py-3 rounded-lg font-semibold hover:shadow-lg hover:scale-105 transition-all duration-300"
-          >
-            ➕ Create New Deck
-          </Link>
+          <div className="flex gap-3">
+            <Link
+              href="/generate"
+              className="bg-gradient-to-r from-blue-600 to-blue-800 text-white px-6 py-3 rounded-lg font-semibold hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center gap-2"
+            >
+              📄 Single File
+            </Link>
+            <Link
+              href="/multi-source"
+              className="bg-gradient-to-r from-purple-600 to-purple-800 text-white px-6 py-3 rounded-lg font-semibold hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center gap-2"
+            >
+              🔗 Multi-Source
+            </Link>
+            <Link
+              href="http://127.0.0.1:8000/test/streaming"
+              target="_blank"
+              className="bg-gradient-to-r from-green-600 to-green-800 text-white px-4 py-3 rounded-lg font-semibold hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center gap-2"
+            >
+              🧪 Test Streaming
+            </Link>
+          </div>
         </div>
 
         {/* Stats Section */}
@@ -76,12 +91,20 @@ export default function Dashboard() {
                 Upload your study materials to create your first set of AI-generated flashcards.<br />
                 Perfect for textbooks, notes, PDFs, and more!
               </p>
-              <Link 
-                href="/generate"
-                className="inline-block bg-gray-100 text-blue-600 border-2 border-blue-600 px-8 py-3 rounded-lg font-semibold hover:bg-blue-600 hover:text-white transition-all duration-300"
-              >
-                🚀 Create Your First Deck
-              </Link>
+              <div className="flex gap-4 justify-center">
+                <Link
+                  href="/generate"
+                  className="bg-gradient-to-r from-blue-600 to-blue-800 text-white px-8 py-3 rounded-lg font-semibold hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center gap-2"
+                >
+                  📄 Single File Upload
+                </Link>
+                <Link
+                  href="/multi-source"
+                  className="bg-gradient-to-r from-purple-600 to-purple-800 text-white px-8 py-3 rounded-lg font-semibold hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center gap-2"
+                >
+                  🔗 Multi-Source MCAT
+                </Link>
+              </div>
             </div>
           ) : (
             <DeckList 

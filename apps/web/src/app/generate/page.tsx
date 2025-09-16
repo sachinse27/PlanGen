@@ -114,12 +114,20 @@ export default function GeneratePage() {
           <Link href="/dashboard" className="flex items-center text-3xl font-bold text-blue-600">
             📚 <span className="ml-2">PlanGen</span>
           </Link>
-          <Link 
-            href="/dashboard"
-            className="bg-gray-100 text-gray-700 border border-gray-300 px-6 py-3 rounded-lg font-medium hover:bg-gray-200 transition-all duration-300 flex items-center gap-2"
-          >
-            ← Back to Dashboard
-          </Link>
+          <div className="flex gap-3">
+            <Link
+              href="/multi-source"
+              className="bg-purple-100 text-purple-700 border border-purple-300 px-6 py-3 rounded-lg font-medium hover:bg-purple-200 transition-all duration-300 flex items-center gap-2"
+            >
+              🔗 Try Multi-Source
+            </Link>
+            <Link
+              href="/dashboard"
+              className="bg-gray-100 text-gray-700 border border-gray-300 px-6 py-3 rounded-lg font-medium hover:bg-gray-200 transition-all duration-300 flex items-center gap-2"
+            >
+              ← Dashboard
+            </Link>
+          </div>
         </div>
 
         {/* Main Content */}

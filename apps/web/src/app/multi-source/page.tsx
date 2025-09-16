@@ -157,13 +157,31 @@ export default function MultiSourcePage() {
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
       <div className="container mx-auto px-4 py-8">
         <div className="mb-8">
-          <button
-            onClick={() => router.back()}
-            className="flex items-center space-x-2 text-blue-600 hover:text-blue-800 mb-4"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back</span>
-          </button>
+          <div className="flex justify-between items-center mb-6">
+            <div className="flex items-center space-x-4">
+              <button
+                onClick={() => router.push('/dashboard')}
+                className="flex items-center space-x-2 text-blue-600 hover:text-blue-800"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>📚 PlanGen</span>
+              </button>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => router.push('/generate')}
+                className="bg-blue-100 text-blue-700 border border-blue-300 px-6 py-3 rounded-lg font-medium hover:bg-blue-200 transition-all duration-300 flex items-center gap-2"
+              >
+                📄 Try Single File
+              </button>
+              <button
+                onClick={() => router.push('/dashboard')}
+                className="bg-gray-100 text-gray-700 border border-gray-300 px-6 py-3 rounded-lg font-medium hover:bg-gray-200 transition-all duration-300 flex items-center gap-2"
+              >
+                ← Dashboard
+              </button>
+            </div>
+          </div>
           
           <div className="text-center mb-8">
             <h1 className="text-4xl font-bold text-gray-900 mb-4">
