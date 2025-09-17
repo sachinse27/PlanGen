@@ -22,3 +22,15 @@ def get_db():
         yield db
     finally:
         db.close()
+
+def create_tables():
+    """Create all database tables. Safe to run multiple times."""
+    from . import models  # Import models to register with Base
+    Base.metadata.create_all(bind=engine)
+    print("✅ Database tables created/verified successfully")
+
+def init_database():
+    """Initialize database with all tables."""
+    print("🏗️ Initializing database schema...")
+    create_tables()
+    print("📊 Generation run history tables added:")

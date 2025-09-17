@@ -126,21 +126,14 @@ export default function MultiSourceInput({ onSubmit, isProcessing }: MultiSource
   };
 
   return (
-    <div className="bg-white rounded-lg shadow-lg p-6">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold text-gray-900 mb-2">
-          Multi-Source MCAT Flashcard Generation
+    <div className="bg-white rounded-lg shadow p-4">
+      <div className="mb-4">
+        <h2 className="text-lg font-bold text-gray-900 mb-1">
+          Add Sources
         </h2>
-        <p className="text-gray-600">
-          Add multiple sources to create comprehensive MCAT flashcards. All sources will be verified for MCAT relevance.
+        <p className="text-gray-600 text-sm">
+          Upload files, add URLs, or paste notes. All content verified for MCAT relevance.
         </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {mcatSubjects.map(subject => (
-            <span key={subject} className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full">
-              {subject}
-            </span>
-          ))}
-        </div>
       </div>
 
       {/* Tab Navigation */}
@@ -181,7 +174,7 @@ export default function MultiSourceInput({ onSubmit, isProcessing }: MultiSource
       </div>
 
       {/* Tab Content */}
-      <div className="min-h-[300px] mb-6">
+      <div className="min-h-[200px] mb-4">
         {/* Files Tab */}
         {activeTab === 'files' && (
           <div>

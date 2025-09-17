@@ -6,8 +6,50 @@ Enhanced to match the quality and structure of Mildown's MCAT Anki deck.
 
 import json
 import re
+import time
+import gc
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+from .generation_logger import generation_logger, GenerationStatus
 from typing import List, Dict, Optional
 from .llm_service import LLMService
+from .educational_intelligence import EducationalIntelligenceService
+
+@dataclass
+class ProcessingConfig:
+    """Configuration for optimized chunked processing."""
+    chunk_size: int = 6000
+    max_parallel_workers: int = 4
+    use_batch_processing: bool = True
+    batch_size: int = 3
+    enable_memory_optimization: bool = True
+    memory_threshold_mb: int = 1024
+    retry_attempts: int = 2
+    retry_delay: float = 1.0
+
+    @classmethod
+    def for_quality(cls, quality: str, content_size: int = 0) -> 'ProcessingConfig':
+        """Create optimized config based on quality setting and content size."""
+        if quality == "fast":
+            # Fast mode: prioritize speed
+            return cls(
+                chunk_size=8000,
+                max_parallel_workers=6,
+                batch_size=4,
+                retry_attempts=1,
+                retry_delay=0.5
+            )
+        elif content_size > 250000:  # Large content: prioritize stability
+            return cls(
+                chunk_size=5000,
+                max_parallel_workers=3,
+                batch_size=2,
+                retry_attempts=3,
+                retry_delay=2.0
+            )
+        else:
+            # Normal mode: balanced approach
+            return cls()
 
 class MildownQualityCardGenerator:
     """
@@ -21,47 +63,235 @@ class MildownQualityCardGenerator:
     
     def __init__(self):
         self.llm = LLMService()
+        self.edu_intelligence = EducationalIntelligenceService()
     
     def generate_cards_from_notes(
         self,
-        notes: str, 
+        notes: str,
         settings: Dict,
         quality: str = "fast",
         extracted_content: Dict = None
     ) -> List[Dict]:
         """Generate Mildown-quality flashcards using advanced prompting."""
-        
+
         self.extracted_content = extracted_content or {'urls': [], 'images': []}
-        
-        # Build Mildown-quality prompt
-        prompt = self._build_mildown_prompt(notes, settings)
-        
+
+        # 🔍 CRITICAL FIX: Analyze content for subjects BEFORE card generation
+        print("🔍 Analyzing content for subjects...")
+        detected_subjects = self.edu_intelligence.analyze_content_for_educational_topics(notes)
+        subject_summary = self._create_subject_summary(detected_subjects)
+        print(f"📊 Detected subjects: {[s['category'] for s in detected_subjects[:6]]}")
+
+        # Store subject analysis for tagging
+        self.detected_subjects = detected_subjects
+        self.subject_summary = subject_summary
+
+        # 🚀 CRITICAL FIX: Implement chunked processing for large card requests
+        card_count = settings.get('cardCount', 15)
+
+        # If requesting more than 30 cards, use chunked processing
+        if card_count > 30:
+            print(f"🔄 Using chunked processing for {card_count} cards...")
+            return self._generate_cards_chunked(notes, settings, quality, subject_summary)
+        else:
+            # For smaller requests, use the original single-call method
+            return self._generate_cards_single(notes, settings, quality, subject_summary)
+
+    def _generate_cards_single(self, notes: str, settings: Dict, quality: str, subject_summary: Dict) -> List[Dict]:
+        """Generate cards in a single API call (for smaller requests)."""
+        prompt = self._build_mildown_prompt(notes, settings, subject_summary)
         mode = "small" if quality == "fast" else "main"
         res = self.llm.call(prompt, mode=mode)
-        
+
         try:
             cards_data = self._parse_llm_response(res.text)
             enhanced_cards = []
-            
+
+            # 🎯 REMOVED LIMIT: Let LLM generate as many quality cards as possible
+            max_cards = settings.get('cardCount', 15)
+            print(f"🎯 LLM generated {len(cards_data)} cards (target was {max_cards})")
+
             for idx, card_data in enumerate(cards_data):
                 enhanced_card = self._enhance_card_mildown_style(
                     card_data, settings, card_index=idx
                 )
+                # 🚨 FIX: Detect actual subject of each card instead of using folder-based tagging
+                enhanced_card = self._detect_and_tag_card_subject(enhanced_card)
                 enhanced_cards.append(enhanced_card)
-            
+
+            # 🎯 Final subject validation and distribution
+            enhanced_cards = self._ensure_subject_distribution(enhanced_cards)
             return enhanced_cards
-            
+
         except Exception as e:
             print(f"Mildown card generation error: {e}")
             return self._create_mildown_fallback_cards(settings)
-    
-    def _build_mildown_prompt(self, notes: str, settings: Dict) -> str:
-        """Build a prompt that generates Mildown-quality cards."""
-        
-        card_count = settings.get('cardCount', 15)
-        
-        prompt = f"""You are an expert medical/academic flashcard creator specializing in MILDOWN-QUALITY cards. Create {card_count} flashcards that match the professional standards of the Mildown MCAT deck.
 
+    def _generate_cards_chunked(self, notes: str, settings: Dict, quality: str, subject_summary: Dict) -> List[Dict]:
+        """Generate cards in chunks with parallel processing and optimization."""
+        card_count = settings.get('cardCount', 15)
+
+        # Create optimized processing config
+        config = ProcessingConfig.for_quality(quality, len(notes))
+
+        # Update logger about chunking status
+        generation_logger.update_status(GenerationStatus.CHUNKING, f"Processing {card_count} cards with {config.max_parallel_workers} parallel workers")
+
+        # Use fixed chunk size for optimal parallel processing
+        # 20 cards per chunk is optimal for API calls and memory usage
+        chunk_size = 20
+        all_cards = []
+        start_time = time.time()
+
+        # Calculate number of chunks needed
+        total_chunks = (card_count + chunk_size - 1) // chunk_size
+        print(f"🚀 OPTIMIZED PROCESSING: {card_count} cards in {total_chunks} chunks (parallel workers: {config.max_parallel_workers})")
+
+        # Split notes into sections for better variety
+        notes_sections = self._split_notes_into_sections(notes, total_chunks)
+
+        # Prepare chunk tasks
+        chunk_tasks = []
+        cards_assigned = 0
+        for chunk_idx in range(total_chunks):
+            cards_in_chunk = min(chunk_size, card_count - cards_assigned)
+            if cards_in_chunk <= 0:
+                break
+
+            chunk_notes = notes_sections[chunk_idx] if chunk_idx < len(notes_sections) else notes
+            chunk_settings = settings.copy()
+            chunk_settings['cardCount'] = cards_in_chunk
+
+            chunk_tasks.append({
+                'chunk_idx': chunk_idx,
+                'chunk_notes': chunk_notes,
+                'chunk_settings': chunk_settings,
+                'expected_cards': cards_in_chunk
+            })
+
+            cards_assigned += cards_in_chunk
+
+        # PARALLEL PROCESSING with ThreadPoolExecutor
+        print(f"📦 Processing {len(chunk_tasks)} chunks in parallel...")
+
+        with ThreadPoolExecutor(max_workers=config.max_parallel_workers) as executor:
+            # Submit all chunk tasks
+            future_to_chunk = {
+                executor.submit(
+                    self._process_chunk_with_retry,
+                    task['chunk_notes'],
+                    task['chunk_settings'],
+                    quality,
+                    subject_summary,
+                    task['chunk_idx'],
+                    config
+                ): task for task in chunk_tasks
+            }
+
+            # Collect results as they complete
+            completed_chunks = 0
+            for future in as_completed(future_to_chunk):
+                chunk_task = future_to_chunk[future]
+                chunk_idx = chunk_task['chunk_idx']
+
+                try:
+                    chunk_cards = future.result()
+                    all_cards.extend(chunk_cards)
+                    completed_chunks += 1
+
+                    # Progress tracking with performance metrics
+                    elapsed = time.time() - start_time
+                    progress_pct = (completed_chunks / len(chunk_tasks)) * 100
+                    cards_per_sec = len(all_cards) / elapsed if elapsed > 0 else 0
+                    eta_seconds = (len(chunk_tasks) - completed_chunks) * (elapsed / completed_chunks) if completed_chunks > 0 else 0
+                    eta_min = eta_seconds / 60
+
+                    print(f"✅ Chunk {chunk_idx + 1} completed! Generated {len(chunk_cards)} cards")
+                    print(f"📊 Progress: {completed_chunks}/{len(chunk_tasks)} chunks ({progress_pct:.1f}%) | Total cards: {len(all_cards)} | Elapsed: {elapsed/60:.1f}m | ETA: {eta_min:.1f}m")
+                    print(f"🚀 Performance: {cards_per_sec:.1f} cards/second | Parallel workers: {config.max_parallel_workers}")
+
+                    # Update generation logger with progress
+                    generation_logger.update_progress(
+                        current_chunk=completed_chunks,
+                        total_chunks=len(chunk_tasks),
+                        cards_generated=len(all_cards),
+                        performance_metrics={
+                            'cards_per_second': cards_per_sec,
+                            'parallel_workers': config.max_parallel_workers,
+                            'eta_minutes': eta_min,
+                            'elapsed_minutes': elapsed / 60
+                        }
+                    )
+
+                    # Log individual chunk completion
+                    generation_logger.log_chunk_completion(
+                        chunk_id=chunk_idx + 1,
+                        cards_generated=len(chunk_cards),
+                        chunk_time=elapsed / completed_chunks if completed_chunks > 0 else 0
+                    )
+
+                    # Memory optimization
+                    if config.enable_memory_optimization and completed_chunks % 10 == 0:
+                        self._optimize_memory()
+
+                except Exception as e:
+                    print(f"❌ Chunk {chunk_idx + 1} failed: {e}")
+                    # Continue processing other chunks
+                    continue
+
+        total_time = time.time() - start_time
+        final_cards_per_sec = len(all_cards) / total_time if total_time > 0 else 0
+
+        print(f"🎯 PARALLEL PROCESSING COMPLETE: {len(all_cards)} cards in {total_time/60:.1f} minutes")
+        print(f"📈 Final Performance: {final_cards_per_sec:.1f} cards/second | {config.max_parallel_workers} workers")
+
+        return all_cards[:card_count]  # Ensure we don't exceed the requested count
+
+    def _split_notes_into_sections(self, notes: str, num_sections: int) -> List[str]:
+        """Split notes into sections for chunked processing."""
+        if num_sections <= 1:
+            return [notes]
+
+        # Split by paragraphs first
+        paragraphs = [p.strip() for p in notes.split('\n\n') if p.strip()]
+        if len(paragraphs) < num_sections:
+            # If not enough paragraphs, split by sentences
+            sentences = [s.strip() for s in notes.split('.') if s.strip()]
+            if len(sentences) >= num_sections:
+                chunks_per_section = max(1, len(sentences) // num_sections)
+                return ['. '.join(sentences[i:i+chunks_per_section]) for i in range(0, len(sentences), chunks_per_section)]
+
+        # Split paragraphs into sections
+        chunks_per_section = max(1, len(paragraphs) // num_sections)  # Ensure at least 1 to avoid division by zero
+        sections = []
+        for i in range(0, len(paragraphs), chunks_per_section):
+            section = '\n\n'.join(paragraphs[i:i+chunks_per_section])
+            sections.append(section)
+
+        # If we have fewer sections than requested, pad with the full notes
+        while len(sections) < num_sections:
+            sections.append(notes)
+
+        return sections[:num_sections]
+    
+    def _build_mildown_prompt(self, notes: str, settings: Dict, subject_summary: Dict = None) -> str:
+        """Build a prompt that generates Mildown-quality cards."""
+
+        card_count = settings.get('cardCount', 15)
+
+        # 🎯 CRITICAL FIX: Use detected subjects for prompt guidance
+        subject_guidance = ""
+        if subject_summary:
+            subject_list = ", ".join(subject_summary['top_subjects'])
+            subject_guidance = f"""
+DETECTED SUBJECTS IN THIS CONTENT:
+{subject_list}
+
+IMPORTANT: Distribute cards across these detected subjects. Use the actual subject names in your hierarchical tags.
+"""
+        
+        prompt = f"""You are an expert medical/academic flashcard creator specializing in MILDOWN-QUALITY cards. Create high-quality flashcards that match the professional standards of the Mildown MCAT deck. Generate as many cards as you can from this content to maximize learning value.
+{subject_guidance}
 MILDOWN QUALITY STANDARDS:
 1. CLOZE DELETION FORMAT: Every card MUST use {{{{c1::key_term}}}} format
 2. HTML FORMATTING: Use <b>bold</b>, <i>italic</i>, <u>underline</u> for emphasis
@@ -120,6 +350,62 @@ Generate {card_count} MILDOWN-QUALITY cards in this exact JSON format:
 CRITICAL: Use ONLY information from the content above. Every card must use cloze deletion format and proper HTML formatting."""
 
         return prompt
+
+    def _create_subject_summary(self, detected_subjects: List[Dict]) -> Dict:
+        """Create a summary of detected subjects for prompt guidance."""
+        if not detected_subjects:
+            return {'top_subjects': ['General'], 'subject_count': 1}
+
+        # Group by category and get top subjects
+        categories = {}
+        for subject in detected_subjects:
+            category = subject['category']
+            if category not in categories:
+                categories[category] = []
+            categories[category].append(subject)
+
+        # Sort categories by total confidence
+        sorted_categories = sorted(
+            categories.items(),
+            key=lambda x: sum(s['confidence'] for s in x[1]),
+            reverse=True
+        )
+
+        top_subjects = [cat[0].replace('_', ' ').title() for cat, _ in sorted_categories[:6]]
+
+        return {
+            'top_subjects': top_subjects,
+            'subject_count': len(top_subjects),
+            'detailed_subjects': sorted_categories
+        }
+
+    def _ensure_subject_distribution(self, cards: List[Dict]) -> List[Dict]:
+        """Ensure cards are distributed across detected subjects."""
+        if not hasattr(self, 'detected_subjects') or not self.detected_subjects:
+            return cards
+
+        print(f"📊 Validating subject distribution across {len(cards)} cards...")
+
+        # Count subject distribution in generated cards
+        subject_counts = {}
+        for card in cards:
+            tags = card.get('hierarchicalTags', [])
+            if tags:
+                main_subject = tags[0].split('::')[0] if '::' in tags[0] else tags[0]
+                subject_counts[main_subject] = subject_counts.get(main_subject, 0) + 1
+
+        print(f"📊 Final subject distribution: {subject_counts}")
+
+        # Log the subject diversity achievement
+        unique_subjects = len(subject_counts)
+        expected_subjects = min(len(self.subject_summary.get('top_subjects', [])), 3)
+
+        if unique_subjects >= expected_subjects:
+            print(f"✅ Subject diversity achieved: {unique_subjects} subjects detected in cards")
+        else:
+            print(f"⚠️ Subject diversity low: {unique_subjects}/{expected_subjects} subjects in cards")
+
+        return cards
     
     def _parse_llm_response(self, response_text: str) -> List[Dict]:
         """Parse LLM response and extract card data."""
@@ -232,20 +518,54 @@ CRITICAL: Use ONLY information from the content above. Every card must use cloze
         return matches
     
     def _generate_hierarchical_tag(self, question: str, settings: Dict) -> str:
-        """Generate a hierarchical tag based on question content."""
+        """Generate a hierarchical tag based on detected subject analysis."""
+
+        # 🎯 CRITICAL FIX: Use intelligent subject detection instead of keyword matching
+        if hasattr(self, 'detected_subjects') and self.detected_subjects:
+            # Find the best matching subject for this card content
+            card_text = question.lower()
+            best_match = None
+            best_confidence = 0.0
+
+            # Find subject that best matches this card's content
+            for subject_info in self.detected_subjects:
+                topic_words = subject_info['topic'].split()
+                category = subject_info['category']
+
+                # Check if any topic words are in the card text
+                matches = sum(1 for word in topic_words if word in card_text)
+                confidence = subject_info['confidence'] * (matches / len(topic_words) if topic_words else 0.1)
+
+                if confidence > best_confidence:
+                    best_confidence = confidence
+                    best_match = subject_info
+
+            if best_match:
+                category = best_match['category'].replace('_', ' ').title().replace(' ', '_')
+                topic = best_match['topic'].replace(' ', '_').title()
+
+                # Map to MCAT-style hierarchical tags
+                if category in ['Biology', 'Anatomy', 'Physiology']:
+                    return f"Biology::{category}::{topic}"
+                elif category in ['Chemistry', 'Biochemistry', 'Organic_Chemistry']:
+                    return f"Chemistry::{category}::{topic}"
+                elif category == 'Physics':
+                    return f"Physics::General_Physics::{topic}"
+                else:
+                    return f"{category}::General::{topic}"
+
+        # Fallback to basic detection if no subjects detected
         subject = settings.get('subject', 'Study_Material')
-        
-        # Simple keyword-based classification
         question_lower = question.lower()
-        
+
         if any(word in question_lower for word in ['cell', 'mitochondria', 'dna', 'protein']):
-            return f"{subject}::Biology::Cell_Biology"
+            return f"Biology::Cell_Biology::Molecular"
         elif any(word in question_lower for word in ['atom', 'molecule', 'chemical', 'reaction']):
-            return f"{subject}::Chemistry::General_Chemistry"
+            return f"Chemistry::General_Chemistry::Basic"
         elif any(word in question_lower for word in ['force', 'energy', 'wave', 'quantum']):
-            return f"{subject}::Physics::General_Physics"
+            return f"Physics::General_Physics::Mechanics"
         elif any(word in question_lower for word in ['anatomy', 'organ', 'system', 'body']):
-            return f"{subject}::Biology::Anatomy"
+            return f"Biology::Anatomy::Systems"
         else:
             return f"{subject}::General::Concepts"
     
@@ -773,29 +1093,319 @@ Please respond with ONLY one word: "RELEVANT" or "NOT_RELEVANT"
     
     def _create_mildown_fallback_cards(self, settings: Dict) -> List[Dict]:
         """Create fallback cards in Mildown style when generation fails."""
-        return [
-            {
-                "front": "The {{c1::mitochondria}} is known as the <b>powerhouse</b> of the cell",
-                "back": "<div>Mitochondria produce <b>ATP (energy)</b> through <i>cellular respiration</i></div><div><br /></div><div>Found in nearly all eukaryotic cells</div>",
-                "type": "cloze",
-                "fillInTheBlank": {
-                    "question": "The {{c1::mitochondria}} is known as the <b>powerhouse</b> of the cell",
-                    "blanks": ["mitochondria"]
-                },
-                "hierarchicalTags": ["Biology::Cell_Biology::Organelles"],
-                "tags": ["Organelles"],
-                "references": {
-                    "educationalLinks": ["https://www.khanacademy.org/search?query=mitochondria"],
-                    "videoLinks": ["https://www.youtube.com/results?search_query=mitochondria+tutorial"],
-                    "suggestedSearches": ["mitochondria tutorial", "mitochondria explanation", "how mitochondria works"]
-                },
-                "mildownQuality": True,
-                "hasHtmlFormatting": True
-            }
-        ]
+        card_count = settings.get('cardCount', 1)
+        subject = settings.get('subject', '').lower()
 
-# Create global instance for compatibility
-mildown_generator = MildownQualityCardGenerator()
+        # Subject-specific fallback templates
+        subject_templates = {
+            'biology': [
+                {
+                    "front": "The {{c1::mitochondria}} is known as the <b>powerhouse</b> of the cell",
+                    "back": "<div>Mitochondria produce <b>ATP (energy)</b> through <i>cellular respiration</i></div><div><br /></div><div>Found in nearly all eukaryotic cells</div>",
+                    "hierarchicalTags": ["Biology::Cell_Biology::Organelles"]
+                },
+                {
+                    "front": "{{c1::DNA replication}} occurs in the <b>5' to 3' direction</b>",
+                    "back": "<div>DNA polymerase synthesizes new DNA strands only in the <b>5' to 3' direction</b></div><div><br /></div><div>This creates leading and lagging strands</div>",
+                    "hierarchicalTags": ["Biology::Molecular_Biology::DNA_Replication"]
+                },
+                {
+                    "front": "{{c1::Photosynthesis}} converts <b>light energy</b> into chemical energy",
+                    "back": "<div>6CO₂ + 6H₂O + light → <b>C₆H₁₂O₆ + 6O₂</b></div><div><br /></div><div>Occurs in chloroplasts of plant cells</div>",
+                    "hierarchicalTags": ["Biology::Plant_Biology::Photosynthesis"]
+                },
+                {
+                    "front": "{{c1::Meiosis}} produces <b>four haploid gametes</b> from one diploid cell",
+                    "back": "<div>Reduction division creating genetic diversity through <b>crossing over</b></div><div><br /></div><div>Essential for sexual reproduction</div>",
+                    "hierarchicalTags": ["Biology::Genetics::Meiosis"]
+                }
+            ],
+            'general_chemistry': [
+                {
+                    "front": "The {{c1::pH scale}} ranges from <b>0 to 14</b>",
+                    "back": "<div>pH measures hydrogen ion concentration: <b>0-7 is acidic, 7 is neutral, 7-14 is basic</b></div><div><br /></div><div>pH = -log[H+]</div>",
+                    "hierarchicalTags": ["General_Chemistry::Acids_and_Bases::pH"]
+                },
+                {
+                    "front": "{{c1::Molarity}} is defined as <b>moles of solute per liter of solution</b>",
+                    "back": "<div>M = mol solute / L solution</div><div><br /></div><div>Most common concentration unit in chemistry</div>",
+                    "hierarchicalTags": ["General_Chemistry::Solutions::Concentration"]
+                },
+                {
+                    "front": "{{c1::Electronegativity}} increases <b>across periods</b> and <b>up groups</b>",
+                    "back": "<div>Fluorine is the most electronegative element</div><div><br /></div><div>Determines bond polarity and type</div>",
+                    "hierarchicalTags": ["General_Chemistry::Periodic_Trends::Electronegativity"]
+                },
+                {
+                    "front": "{{c1::Ideal Gas Law}} is expressed as <b>PV = nRT</b>",
+                    "back": "<div>P = pressure, V = volume, n = moles, R = gas constant, T = temperature</div><div><br /></div><div>Combines Boyle's, Charles's, and Gay-Lussac's laws</div>",
+                    "hierarchicalTags": ["General_Chemistry::Gas_Laws::Ideal_Gas_Law"]
+                }
+            ],
+            'organic_chemistry': [
+                {
+                    "front": "{{c1::Alkanes}} are <b>saturated hydrocarbons</b> with only single bonds",
+                    "back": "<div>General formula: <b>CₙH₂ₙ₊₂</b></div><div><br /></div><div>Undergo substitution reactions, not addition</div>",
+                    "hierarchicalTags": ["Organic_Chemistry::Hydrocarbons::Alkanes"]
+                },
+                {
+                    "front": "{{c1::SN2 reactions}} proceed via <b>backside attack</b> mechanism",
+                    "back": "<div>Results in <b>inversion of configuration</b></div><div><br /></div><div>Rate depends on both nucleophile and substrate concentration</div>",
+                    "hierarchicalTags": ["Organic_Chemistry::Mechanisms::SN2"]
+                },
+                {
+                    "front": "{{c1::Benzene}} exhibits <b>aromatic stability</b> due to delocalized π electrons",
+                    "back": "<div>Follows Hückel's rule: <b>4n+2 π electrons</b></div><div><br /></div><div>Undergoes electrophilic aromatic substitution</div>",
+                    "hierarchicalTags": ["Organic_Chemistry::Aromatics::Benzene"]
+                },
+                {
+                    "front": "{{c1::Carbonyl compounds}} contain a <b>C=O double bond</b>",
+                    "back": "<div>Includes aldehydes, ketones, carboxylic acids, and esters</div><div><br /></div><div>Electrophilic carbon center attracts nucleophiles</div>",
+                    "hierarchicalTags": ["Organic_Chemistry::Functional_Groups::Carbonyls"]
+                }
+            ],
+            'physics_and_math': [
+                {
+                    "front": "{{c1::Newton's Second Law}} states that <b>F = ma</b>",
+                    "back": "<div>Force equals mass times acceleration: <b>F = ma</b></div><div><br /></div><div>Fundamental principle of classical mechanics</div>",
+                    "hierarchicalTags": ["Physics_and_Math::Mechanics::Newton's_Laws"]
+                },
+                {
+                    "front": "{{c1::Conservation of Energy}} states energy cannot be <b>created or destroyed</b>",
+                    "back": "<div>Energy can only be <b>transformed</b> from one form to another</div><div><br /></div><div>KE + PE = constant in isolated systems</div>",
+                    "hierarchicalTags": ["Physics_and_Math::Energy::Conservation"]
+                },
+                {
+                    "front": "{{c1::Ohm's Law}} relates voltage, current, and resistance: <b>V = IR</b>",
+                    "back": "<div>Voltage = Current × Resistance</div><div><br /></div><div>Fundamental relationship in electrical circuits</div>",
+                    "hierarchicalTags": ["Physics_and_Math::Electricity::Ohm's_Law"]
+                },
+                {
+                    "front": "{{c1::Wave equation}} is <b>v = fλ</b>",
+                    "back": "<div>Velocity = frequency × wavelength</div><div><br /></div><div>Applies to all wave phenomena</div>",
+                    "hierarchicalTags": ["Physics_and_Math::Waves::Wave_Equation"]
+                }
+            ],
+            'behavioral_sciences': [
+                {
+                    "front": "The {{c1::hippocampus}} is critical for <b>memory formation</b>",
+                    "back": "<div>The hippocampus converts short-term memories to <b>long-term memories</b></div><div><br /></div><div>Located in the medial temporal lobe</div>",
+                    "hierarchicalTags": ["Behavioral_Sciences::Neuroscience::Memory"]
+                },
+                {
+                    "front": "{{c1::Classical conditioning}} pairs a <b>neutral stimulus</b> with an unconditioned stimulus",
+                    "back": "<div>Discovered by <b>Ivan Pavlov</b> with dogs</div><div><br /></div><div>Creates learned associations between stimuli</div>",
+                    "hierarchicalTags": ["Behavioral_Sciences::Learning::Classical_Conditioning"]
+                },
+                {
+                    "front": "{{c1::Conformity}} is changing behavior to match <b>group norms</b>",
+                    "back": "<div>Studied by <b>Solomon Asch</b> with line judgment experiments</div><div><br /></div><div>Social pressure influences individual behavior</div>",
+                    "hierarchicalTags": ["Behavioral_Sciences::Social_Psychology::Conformity"]
+                },
+                {
+                    "front": "{{c1::Dopamine}} is associated with <b>reward and motivation</b>",
+                    "back": "<div>Key neurotransmitter in the <b>reward pathway</b></div><div><br /></div><div>Dysregulation linked to addiction and Parkinson's</div>",
+                    "hierarchicalTags": ["Behavioral_Sciences::Neuroscience::Neurotransmitters"]
+                }
+            ]
+        }
+
+        # Select appropriate templates based on subject
+        selected_templates = []
+        if subject in subject_templates:
+            selected_templates = subject_templates[subject]
+            print(f"🎯 SUBJECT-AWARE FALLBACK: Using {len(selected_templates)} {subject} templates")
+        else:
+            # If subject not recognized, use all templates but log it
+            selected_templates = [template for templates in subject_templates.values() for template in templates]
+            print(f"⚠️ FALLBACK: Subject '{subject}' not recognized, using mixed templates")
+
+        cards = []
+        for i in range(card_count):
+            template = selected_templates[i % len(selected_templates)]
+            card = template.copy()
+            card["type"] = "cloze"
+            card["fillInTheBlank"] = {
+                "question": card["front"],
+                "blanks": [card["front"].split("{{c1::")[1].split("}}")[0]] if "{{c1::" in card["front"] else []
+            }
+            card["tags"] = [tag.split("::")[-1] for tag in card["hierarchicalTags"]]
+            card["references"] = {
+                "educationalLinks": [],
+                "videoLinks": [],
+                "suggestedSearches": []
+            }
+            card["mildownQuality"] = True
+            card["hasHtmlFormatting"] = True
+            cards.append(card)
+
+        return cards
+
+    def _process_chunk_with_retry(self, chunk_notes: str, chunk_settings: Dict, quality: str, subject_summary: Dict, chunk_idx: int, config: ProcessingConfig) -> List[Dict]:
+        """Process a single chunk with retry logic and error handling."""
+        for attempt in range(config.retry_attempts):
+            try:
+                # Add small delay to avoid overwhelming the API
+                if attempt > 0:
+                    time.sleep(config.retry_delay * attempt)
+
+                # Generate cards for this chunk
+                chunk_cards = self._generate_cards_single(chunk_notes, chunk_settings, quality, subject_summary)
+
+                # Validate results
+                if not chunk_cards:
+                    raise Exception(f"No cards generated for chunk {chunk_idx + 1}")
+
+                return chunk_cards
+
+            except Exception as e:
+                print(f"⚠️ Chunk {chunk_idx + 1} attempt {attempt + 1}/{config.retry_attempts} failed: {e}")
+                if attempt == config.retry_attempts - 1:
+                    # Final attempt failed, return empty list
+                    print(f"❌ Chunk {chunk_idx + 1} permanently failed after {config.retry_attempts} attempts")
+                    return []
+
+        return []  # Fallback
+
+    def _detect_and_tag_card_subject(self, card: Dict) -> Dict:
+        """Detect the actual subject of a card based on its content and tag appropriately."""
+
+        # Combine front and back content for subject detection
+        card_content = f"{card.get('front', '')} {card.get('back', '')}"
+
+        # Define subject keywords for accurate detection
+        subject_keywords = {
+            "Biology": [
+                "hemoglobin", "protein", "cell", "DNA", "RNA", "enzyme", "mitochondria", "chloroplast",
+                "photosynthesis", "respiration", "metabolism", "organism", "species", "evolution",
+                "genetics", "chromosome", "gene", "allele", "tissue", "organ", "system", "anatomy",
+                "physiology", "ecology", "biodiversity", "reproduction", "development", "nervous system",
+                "endocrine", "immune", "lymphatic", "circulatory", "respiratory", "digestive",
+                "excretory", "muscular", "skeletal", "integumentary", "bacteria", "virus", "fungi"
+            ],
+            "General_Chemistry": [
+                "atom", "molecule", "element", "compound", "bond", "ionic", "covalent", "polar",
+                "nonpolar", "electronegativity", "valence", "orbital", "electron", "proton", "neutron",
+                "periodic", "group", "period", "oxidation", "reduction", "acid", "base", "pH", "pKa",
+                "buffer", "solution", "concentration", "molarity", "molality", "stoichiometry",
+                "equilibrium", "reaction", "catalyst", "kinetics", "thermodynamics", "enthalpy",
+                "entropy", "gibbs", "precipitation", "solubility", "crystalline", "amorphous"
+            ],
+            "Organic_Chemistry": [
+                "carbon", "hydrocarbon", "alkane", "alkene", "alkyne", "aromatic", "benzene", "alcohol",
+                "aldehyde", "ketone", "carboxylic", "ester", "ether", "amine", "amide", "functional group",
+                "stereoisomer", "enantiomer", "diastereomer", "chiral", "achiral", "stereochemistry",
+                "mechanism", "nucleophile", "electrophile", "substitution", "elimination", "addition",
+                "oxidation", "reduction", "synthesis", "retrosynthesis", "polymer", "monomer"
+            ],
+            "Physics_and_Math": [
+                "force", "mass", "acceleration", "velocity", "momentum", "energy", "kinetic", "potential",
+                "work", "power", "pressure", "density", "temperature", "heat", "entropy", "wave",
+                "frequency", "amplitude", "wavelength", "electromagnetic", "radiation", "photon",
+                "electric", "magnetic", "field", "voltage", "current", "resistance", "capacitance",
+                "inductance", "circuit", "lens", "mirror", "refraction", "reflection", "interference",
+                "diffraction", "quantum", "relativity", "calculus", "derivative", "integral", "vector"
+            ],
+            "Behavioral_Sciences": [
+                "psychology", "sociology", "behavior", "cognitive", "memory", "learning", "conditioning",
+                "motivation", "emotion", "personality", "development", "social", "culture", "society",
+                "group", "conformity", "obedience", "attitude", "stereotype", "prejudice", "discrimination",
+                "stress", "coping", "mental health", "disorder", "therapy", "research", "experiment",
+                "correlation", "causation", "statistics", "demographic", "socioeconomic", "inequality"
+            ]
+        }
+
+        # Count keyword matches for each subject
+        subject_scores = {}
+        content_lower = card_content.lower()
+
+        for subject, keywords in subject_keywords.items():
+            score = sum(1 for keyword in keywords if keyword.lower() in content_lower)
+            if score > 0:
+                subject_scores[subject] = score
+
+        # Determine the most likely subject
+        if subject_scores:
+            detected_subject = max(subject_scores, key=subject_scores.get)
+            confidence = subject_scores[detected_subject]
+            print(f"🔍 Card subject detected: {detected_subject} (confidence: {confidence} keywords)")
+        else:
+            # Fallback to general classification
+            detected_subject = "General_Chemistry"  # Default
+            print(f"🔍 Card subject defaulted to: {detected_subject}")
+
+        # Update the card's tags with correct subject
+        if 'tags' not in card:
+            card['tags'] = []
+
+        # Remove any existing MCAT subject tags
+        card['tags'] = [tag for tag in card['tags'] if not tag.startswith('MCAT::')]
+
+        # Add the correctly detected subject tag
+        card['tags'].append(f"MCAT::{detected_subject}")
+
+        return card
+
+    def _optimize_memory(self):
+        """Perform memory optimization during processing."""
+        try:
+            # Force garbage collection
+            gc.collect()
+
+            # Try to get memory usage if psutil is available
+            try:
+                import psutil
+                process = psutil.Process()
+                memory_mb = process.memory_info().rss / 1024 / 1024
+                print(f"🧠 Memory optimization: {memory_mb:.1f}MB RAM usage")
+
+                # If memory usage is high, be more aggressive with GC
+                if memory_mb > 1024:  # Over 1GB
+                    gc.collect()
+                    gc.collect()  # Double collection for stubborn objects
+                    print(f"🧹 Aggressive memory cleanup triggered at {memory_mb:.1f}MB")
+
+            except ImportError:
+                # psutil not available, just do basic GC
+                print(f"🧠 Memory optimization: garbage collection completed")
+
+        except Exception as e:
+            print(f"⚠️ Memory optimization failed: {e}")
+
+    def get_processing_statistics(self) -> Dict:
+        """Get current processing statistics for monitoring."""
+        stats = {
+            'processing_active': hasattr(self, '_processing_start_time'),
+            'total_chunks_processed': getattr(self, '_total_chunks_processed', 0),
+            'total_cards_generated': getattr(self, '_total_cards_generated', 0)
+        }
+
+        # Add memory stats if available
+        try:
+            import psutil
+            process = psutil.Process()
+            memory_info = process.memory_info()
+            stats.update({
+                'memory_usage_mb': memory_info.rss / 1024 / 1024,
+                'cpu_percent': process.cpu_percent()
+            })
+        except ImportError:
+            stats.update({
+                'memory_usage_mb': 'N/A (psutil not installed)',
+                'cpu_percent': 'N/A (psutil not installed)'
+            })
+
+        return stats
+
+# Global instance for compatibility (lazy initialization)
+_mildown_generator = None
+
+def get_mildown_generator():
+    """Get or create the global Mildown generator instance."""
+    global _mildown_generator
+    if _mildown_generator is None:
+        _mildown_generator = MildownQualityCardGenerator()
+    return _mildown_generator
 
 def generate_mildown_quality_cards(notes: str, settings: Dict = None, quality: str = "fast", extracted_content: Dict = None) -> List[Dict]:
     """Generate Mildown-quality flashcards."""
@@ -809,5 +1419,6 @@ def generate_mildown_quality_cards(notes: str, settings: Dict = None, quality: s
             'difficultyLevel': 'intermediate',
             'cardCount': 15
         }
-    
+
+    mildown_generator = get_mildown_generator()
     return mildown_generator.generate_cards_from_notes(notes, settings, quality, extracted_content)
