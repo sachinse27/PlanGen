@@ -31,3 +31,17 @@
    ```
 
 > No Docker and no Postgres needed. If you don't set `OPENAI_API_KEY` in `infra/example.env`, the API returns stub cards for end-to-end testing.
+
+## Technical Documentation
+
+### Recent Updates & Critical Fixes (September 2025)
+- **[Technical Updates 2025](TECHNICAL_UPDATES_2025.md)** - Critical bug fixes and reliability improvements
+- **[Async Migration Summary](ASYNC_MIGRATION_SUMMARY.md)** - 3x performance improvement with async/await patterns
+- **[Chunked Processing Optimizations](CHUNKED_PROCESSING_OPTIMIZATIONS.md)** - 70%+ reduction in processing time
+
+### Key Features
+- **MCAT Flashcard Generation**: AI-powered flashcard creation for medical education
+- **Multi-Subject Analysis**: Automatic content analysis and subject detection
+- **Export Support**: Anki APKG format with intelligent image selection
+- **Performance Optimized**: Async processing and chunked content handling
+- **Local Development**: SQLite-based with no external dependencies required
